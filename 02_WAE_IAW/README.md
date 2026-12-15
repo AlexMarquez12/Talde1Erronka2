@@ -633,49 +633,8 @@ Kopiak `wp-content/updraft/`-en gordetzen dira (`-db.gz`, `-plugins.zip`, `-them
 | Programazioa | cron (astegunak) | Eskuz / pluginaren programazioa |
 | Leheneratzea | Komando-lerroa | WordPress panela |
 
-## 15. Intraneta nola erabili (erabiltzaile-gida)
 
-1. Ireki **`https://intranet.biohealth.local`** enpresako ordenagailu batetik.
-2. **Login**: idatzi domeinuko erabiltzailea eta pasahitza (edo intranetaren tokiko kontua) eta sakatu **Sartu**.
-3. **Hasiera** agertuko da: ongietorria, **GLPI Ticketing-era sartu** botoia, zure iruzkin kopurua eta CPDaren laburpena.
-4. Goiko **menuarekin** nabigatu:
-   - **Iruzkinak**: idatzi iruzkina eta sakatu **Argitaratu**. Behean iruzkin guztiak daude, egilearekin. **Ezabatu** botoiarekin (edo IDa idatzita) iruzkin bat ezabatzen da.
-   - **Sentsoreak**: gaurko batez bestekoa eta azken irakurketak; **↻ Freskatu** botoiak datuak berriz kargatzen ditu. *Alerta* lerroak gorrixkaz agertzen dira.
-   - **GLPI Ticketing**: laguntza-txartelak (fitxa berrian).
-5. Amaitzean, sakatu **Saioa itxi** (botoi gorria). Nabigatzailea ixtean ere saioa amaitzen da.
-6. Oineko **Kontraste handia** botoiak kolore-modu irisgarria aktibatzen du.
-
-## 16. Egiaztapenak
-
-![HTTP probak](irudiak/w03_http_probak.png)
-*Orria, CSS, JS, jQuery eta API-a `200`; iruzkinak saiorik gabe `401`; GLPI `200`; HTTP → HTTPS `301`.*
-
-| Proba | Espero dena | Emaitza |
-|---|---|---|
-| HTTP → HTTPS | 301 | ✅ |
-| Orria eta baliabideak | 200 | ✅ |
-| API-a saiorik gabe | 401 | ✅ |
-| Pasahitz okerra | 401 + mezu generikoa | ✅ |
-| `login` GET bidez | 405 | ✅ |
-| Kanpo-estekak | 0 | ✅ |
-| Login (MariaDB tokiko kontua) | Hasiera | ✅ |
-| Login (Active Directory) | Hasiera | DC01 piztuta dagoenean |
-| Iruzkina argitaratu / ezabatu | Mezua + zerrenda eguneratuta | ✅ |
-| Sentsoreak | Batez bestekoa + taula | ✅ |
-
-## 17. Hobekuntzak
-
-| Arloa | Proposamena |
-|---|---|
-| Iruzkinak | Baimen-egiaztapena, CSRF token-a, *soft delete* (8.1 atala) |
-| Kredentzialak | DB pasahitza `api.php`-tik kanpo (`/etc/biohealth/intranet.ini`, DocumentRoot-etik kanpo) |
-| LDAP | `ldaps://` (636) edo StartTLS |
-| Saioa | Inaktibitate-denbora muga (adib. 30 min) |
-| Babeskopiak | Kopia bat beste makina batera (`rsync` → db01), 3-2-1 araua |
-| PHP | 7.4 → 8.x |
-| Apache | HSTS goiburua, `ServerTokens Prod` |
-
-## 18. Kodea
+## 15. Kodea
 
 [`kodea/`](kodea/) karpetan intranetaren lau fitxategiak daude:
 
