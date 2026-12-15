@@ -235,8 +235,9 @@ try {
             $zenbat = $stmt->rowCount();
             $stmt->closeCursor();
 
+            // rowCount()-ek triggerrak historikoa-n txertatutako lerroa ere zenbatzen du
             if ($zenbat > 0) {
-                erantzun("Success: $zenbat iruzkin ezabatu da.");
+                erantzun('Success: iruzkina ezabatu da.');
             }
             erantzun('fail: ez da iruzkinik aurkitu ID horrekin.');
             break;
