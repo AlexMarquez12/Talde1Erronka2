@@ -25,7 +25,9 @@ Intraneta **WordPress gabe** berregin da, `intranet` zerbitzarian (192.168.10.4)
 | `js/app.js` | Javascript + jQuery | Nabigatzailea | PHP-ri datuak eskatu/bidali eta orria eguneratu |
 | `php/api.php` | PHP | Apache (zerbitzaria) | Datu-baseekin hitz egin eta JSON-a itzuli |
 
-> `jquery.min.js` ez dago repositorioan (hirugarrenen liburutegia da): instalatzean zerbitzariko WordPress-etik kopiatzen da (`wp-includes/js/jquery/jquery.min.js`), edo bestela `code.jquery.com`-etik behin bakarrik deskargatzen da. Nabigatzaileak beti **zerbitzari lokaletik** kargatzen du.
+> `jquery.min.js` (jQuery 3.7.1) ez dago repositorioan (hirugarrenen liburutegia da): instalatzean `code.jquery.com`-etik behin bakarrik deskargatzen da zerbitzarira. Nabigatzaileak beti **zerbitzari lokaletik** kargatzen du.
+>
+> ⚠️ Ez erabili WordPress-ek dakarren kopia (`wp-includes/js/jquery/jquery.min.js`): amaieran `jQuery.noConflict()` du eta `$` desagertzen da; lehen probetan orria hutsik agertzen zen horregatik. Badaezpada, `app.js`-ek `var $ = window.jQuery;` egiten du hasieran.
 
 ## 2. Datuen ibilbidea
 
@@ -148,7 +150,7 @@ B=https://raw.githubusercontent.com/AlexMarquez12/Talde1Erronka2/develop/02_WAE_
 D=/var/www/intranet
 mkdir -p $D/css $D/js $D/php
 for f in index.html css/estilo.css js/app.js php/api.php; do curl -fsSL "$B/$f" -o "$D/$f"; done
-cp /var/www/html/wp-includes/js/jquery/jquery.min.js $D/js/jquery.min.js
+curl -fsSL https://code.jquery.com/jquery-3.7.1.min.js -o $D/js/jquery.min.js
 # api.php-n '********' ordez benetako pasahitza jarri
 chown -R root:www-data $D
 find $D -type d -exec chmod 755 {} +
