@@ -1,0 +1,29 @@
+/* ===== BioHealth diseinu korporatiboa - Web publikoa (DMZ) ===== */
+:root{--bh-blue:#0b4f8a;--bh-blue2:#1565c0;--bh-green:#178a5b;--bh-green2:#22a86b;--bh-ink:#1f2d3d;--bh-line:#dbe6ef}
+body,.site,#content,.site-content,.ast-plain-container,.ast-separate-container,.ast-container,#primary,.entry-content,article.page,article.post,.ast-article-single,.ast-article-post{background:transparent !important}
+body{background:linear-gradient(180deg,#eef5fb 0%,#f2f8f4 100%) fixed !important;color:var(--bh-ink) !important;font-family:"Segoe UI",Roboto,Helvetica,Arial,sans-serif !important}
+.ast-primary-header-bar,.main-header-bar,.site-header,.ast-main-header-wrap,.ast-above-header-bar,.ast-below-header-bar{background:linear-gradient(90deg,var(--bh-blue) 0%,#13706f 60%,var(--bh-green) 100%) !important;border-bottom:3px solid var(--bh-green2) !important;box-shadow:0 3px 14px rgba(11,79,138,.25)}
+.site-title a,.site-description,.ast-site-identity a{color:#fff !important}
+.main-header-menu .menu-link,.ast-builder-menu .menu-item>.menu-link{color:#fff !important;font-weight:600 !important;border-radius:8px;padding:8px 14px !important;transition:background .2s}
+.main-header-menu .menu-item:hover>.menu-link{background:rgba(255,255,255,.15) !important}
+.main-header-menu .current-menu-item>.menu-link{background:rgba(255,255,255,.22) !important;box-shadow:inset 0 -3px 0 #b9f0d3}
+.main-header-menu .sub-menu{background:#0b4f8a !important;border-radius:8px}
+.ast-mobile-menu-trigger-minimal,.menu-toggle{color:#fff !important}
+.ast-header-social-wrap,.ast-builder-social-element,.header-social-item{display:none !important}
+.entry-title,.entry-content h1,.page-title{color:var(--bh-blue) !important;font-weight:700 !important}
+.entry-header .entry-title:after{content:"";display:block;width:64px;height:4px;margin-top:10px;border-radius:2px;background:linear-gradient(90deg,var(--bh-blue2),var(--bh-green2))}
+.entry-content h2,.entry-content h3,.entry-content h4{color:var(--bh-blue) !important}
+.entry-content a:not(.wp-block-button__link){color:var(--bh-blue2) !important}
+.entry-content a:not(.wp-block-button__link):hover{color:var(--bh-green) !important}
+.ast-separate-container .ast-article-single,.ast-separate-container .ast-article-post,.ast-plain-container .entry-content>*:not(.alignfull){border-radius:12px}
+.ast-separate-container .ast-article-single,.ast-separate-container .ast-article-post{background:#fff !important;border:1px solid var(--bh-line);box-shadow:0 6px 18px rgba(16,42,67,.08)}
+.wp-block-button__link,.ast-button,.button,button,input[type=submit],.wp-block-search__button{background:linear-gradient(135deg,var(--bh-blue2),var(--bh-green)) !important;color:#fff !important;border:none !important;border-radius:8px !important;box-shadow:0 3px 10px rgba(21,101,192,.25)}
+.wp-block-button__link:hover,.ast-button:hover,button:hover,input[type=submit]:hover{filter:brightness(1.08)}
+.wp-block-table table,.entry-content table{border-radius:10px;overflow:hidden;border-collapse:collapse}
+.wp-block-table th,.entry-content th{background:var(--bh-blue) !important;color:#fff !important}
+.entry-content tr:nth-child(even) td{background:#f5f9fc}
+.wp-block-cover,.wp-block-group.has-background{border-radius:12px}
+blockquote,.wp-block-quote{border-left:5px solid var(--bh-green) !important;background:#fff;border-radius:8px;padding:14px 20px}
+input[type=text],input[type=email],input[type=search],textarea{border:1px solid #c5d5e4 !important;border-radius:8px !important}
+.site-footer,.site-below-footer-wrap,.site-primary-footer-wrap,.site-above-footer-wrap,.ast-small-footer{background:#0b2f4f !important;color:#cfe3f2 !important}
+.site-footer a{color:#9fe0c0 !important}
