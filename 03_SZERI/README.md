@@ -1,455 +1,290 @@
 # 03 · SZERI — Sareko zerbitzuak eta Internet
 
-**Arduraduna:** Alex Marquez · **Zerbitzariak:** `www-dmz` (Web_DMZ, 192.168.20.10) eta `intranet` (192.168.10.4)
+> **Arduraduna:** Alex Marquez
+> **Zerbitzaria:** `www-dmz` (Web_DMZ · Ubuntu 20.04 · `192.168.20.10`)
+> **Bezeroa:** BezeroDMZ (Windows 11 · DMZ sarea)
 
-| Zerbitzua | Softwarea | Zerbitzaria | Ataka |
+[⬅ Hasierara itzuli](../README.md)
+
+| Zerbitzua | Softwarea | Ataka | Egoera |
 |---|---|---|---|
-| Web publikoa (HTTP/HTTPS) | Apache 2.4 + WordPress (Astra) | www-dmz | 80 → 443 |
-| Intraneta (HTTP/HTTPS) | Apache 2.4.41 + WordPress + GLPI | intranet | 80 → 443 |
-| DNS | BIND 9 | www-dmz | 53 TCP/UDP |
-| SFTP (fitxategi-transferentzia segurua) | OpenSSH (`internal-sftp`) | www-dmz | 22 |
-| Suebakia | UFW | www-dmz | — |
-| Ziurtagiriak | CA-pfsense | fw01 | — |
-
-[⬅ Hasierara itzuli](../)
+| 🌐 Web publikoa | Apache 2.4 + WordPress (Astra) | 80 → **443** | ✅ HTTPS, ziurtagiri baliozkoa |
+| 🔐 Ziurtagiriak | CA-pfsense (pfSense) | — | ✅ Bezeroetan konfiantzazkoa |
+| 📒 DNS | BIND 9 | 53 | ✅ Zona zuzena + alderantzizkoa |
+| 📁 SFTP | OpenSSH (`internal-sftp`, chroot) | 22 | ✅ FileZilla-rekin probatua |
+| 🧱 Suebakia | UFW + pfSense | — | ✅ DMZ → LAN blokeatuta |
 
 ---
 
 ## Aurkibidea
 
 1. [Topologia](#1-topologia)
-2. [Ziurtagiriak eta CA](#2-ziurtagiriak-eta-ca)
+2. [Ziurtagiriak (HTTPS)](#2-ziurtagiriak-https)
 3. [Web publikoa (DMZ)](#3-web-publikoa-dmz)
-4. [Intraneta (LAN)](#4-intraneta-lan)
-5. [DNS zerbitzaria (BIND 9)](#5-dns-zerbitzaria-bind-9)
-6. [SFTP zerbitzua (chroot)](#6-sftp-zerbitzua-chroot)
-7. [Suebakia (UFW)](#7-suebakia-ufw)
-8. [Egiaztapenak](#8-egiaztapenak)
-9. [Arazoen ebazpena](#9-arazoen-ebazpena)
-10. [Hobekuntzak](#10-hobekuntzak)
+4. [DNS zerbitzaria (BIND 9)](#4-dns-zerbitzaria-bind-9)
+5. [SFTP zerbitzua + FileZilla](#5-sftp-zerbitzua--filezilla)
+6. [Suebakia](#6-suebakia)
+7. [Egiaztapenen laburpena](#7-egiaztapenen-laburpena)
+8. [Arazoen ebazpena](#8-arazoen-ebazpena)
+9. [Hobekuntzak](#9-hobekuntzak)
+10. [Kodea](#10-kodea)
 
 ---
 
 ## 1. Topologia
 
-```text
-                            Internet
-                                │
-                       ┌────────┴────────┐
-                       │  fw01 · pfSense │   suebakia + CA-pfsense
-                       └───┬─────────┬───┘
-          LAN 192.168.10.0/24        │        DMZ 192.168.20.0/24
-     ┌─────────────────────┘         └─────────────────────┐
-     │                                                     │
- ┌───┴─────────────┐ ┌─────────────────┐       ┌───────────┴──────────┐
- │ db01  .10.3     │ │ intranet .10.4  │       │ www-dmz  .20.10      │
- │ MariaDB/MongoDB │ │ Apache+WP+GLPI  │       │ Apache+WP · BIND9    │
- └─────────────────┘ └─────────────────┘       │ SFTP chroot · UFW    │
- ┌─────────────────┐ ┌─────────────────┐       └──────────────────────┘
- │ DC01  .10.100   │ │ Bezeroak (LAN)  │       ┌──────────────────────┐
- │ AD · DNS        │ │ jfbkasgfle      │       │ BezeroDMZ            │
- └─────────────────┘ └─────────────────┘       └──────────────────────┘
+```
+                         Internet
+                            │
+                   ┌────────┴────────┐
+                   │  fw01 · pfSense │  suebakia + CA-pfsense
+                   └───┬─────────┬───┘
+     LAN 192.168.10.0/24│         │DMZ 192.168.20.0/24
+   ┌────────────────────┘         └──────────────────────┐
+   │                                                     │
+┌──┴──────────────┐ ┌─────────────────┐   ┌──────────────┴───────┐
+│ db01      .10.3 │ │ intranet  .10.4 │   │ www-dmz       .20.10 │
+│ MariaDB/MongoDB │ │ Apache · GLPI   │   │ Apache+WP · BIND 9   │
+└─────────────────┘ └─────────────────┘   │ SFTP chroot · UFW    │
+┌─────────────────┐ ┌─────────────────┐   └──────────────────────┘
+│ DC01    .10.100 │ │ jfbkasgfle (LAN)│   ┌──────────────────────┐
+│ AD · DNS        │ │ bezeroa         │   │ BezeroDMZ     .20.32 │
+└─────────────────┘ └─────────────────┘   └──────────────────────┘
 ```
 
-**Bi webgune** daude, sare desberdinetan:
+| Sarea | Tartea | Zer dago | Internetetik ikusgai? |
+|---|---|---|---|
+| **LAN** | 192.168.10.0/24 | Datu-baseak, intranet, AD | ❌ Ez |
+| **DMZ** | 192.168.20.0/24 | Web publikoa, DNS, SFTP | ✅ Bai (pfSense bidez) |
 
-| Webgunea | Zerbitzaria | Sarea | Publikoa | Edukia |
-|---|---|---|---|---|
-| **Web publikoa** | www-dmz · 192.168.20.10 | DMZ | Bai (pfSense bidez) | Enpresaren aurkezpena (WordPress) |
-| **Intraneta** | intranet · 192.168.10.4 | LAN | Ez | Langileen intraneta, sentsoreak, iruzkinak, GLPI |
+**Zergatik DMZ bat?** Web publikoa Internetera irekita dago, beraz erasotua izateko arriskurik handiena du. Sare bereizi batean jarrita, norbaitek web zerbitzaria konprometitzen badu ere, **ezin du LANera salto egin**: pfSense-k DMZ → LAN trafikoa blokeatzen du. Horregatik web publikoak bere datu-base lokala du (`wordpress_dmz`), LANeko db01 erabili gabe.
 
-Web publikoa **DMZn** dago: erasotzaile batek konprometitzen badu, pfSense-k DMZ → LAN trafikoa mugatzen du eta ezin da datu-baseetara edo intranetera zuzenean iritsi. Web publikoak **bere datu-base lokala** du (`wordpress_dmz`), LANeko datu-baseetara konektatu gabe.
+Zerbitzaria eta haren zerbitzuak martxan:
 
-## 2. Ziurtagiriak eta CA
+![Zerbitzaria](irudiak/s01_zerbitzaria.png)
+*`www-dmz`: IPa 192.168.20.10 eta bost zerbitzuak aktibo (apache2, named, ssh, ufw, mariadb).*
 
-### 2.1 Ziurtagiri-katea
+Isolamenduaren proba — DMZtik ezin da LANeko intranetera edo datu-baseetara iritsi:
 
-```text
-CA-pfsense (fw01, erro-ziurtagiria)
- ├── intranet.crt     → DNS:intranet.biohealth.local, IP:192.168.10.4
- └── biohealth-dmz.crt → IP:192.168.20.10
+![DMZ eta LAN isolamendua](irudiak/s12_dmz_lan_isolamendua.png)
+*Intraneta (10.4:443), MariaDB (10.3:3306) eta MongoDB (10.3:27017) → denbora-muga. DMZko weba → 200.*
+
+---
+
+## 2. Ziurtagiriak (HTTPS)
+
+### 2.1 Nola funtzionatzen du
+
+```
+CA-pfsense  (erro-ziurtagiria, pfSense-n sortua)
+ ├── biohealth-dmz.crt   →  IP:192.168.20.10            (web publikoa)
+ └── intranet.crt        →  DNS:intranet.biohealth.local (intraneta)
+                            IP:192.168.10.4
 ```
 
-1. **CA** pfSense-n sortu da (*System → Cert. Manager → CAs*): `CA-pfsense`.
-2. Zerbitzari bakoitzaren ziurtagiria CA horrekin sinatu da (*Certificates → Add → Server Certificate*), **SAN** (Subject Alternative Name) eremuekin.
-3. Ziurtagiria (`.crt`) eta gako pribatua (`.key`) zerbitzarira kopiatu dira:
+1. **CA sortu** pfSense-n: *System → Cert. Manager → CAs → Add* → `CA-pfsense` (10 urte).
+2. **Zerbitzariaren ziurtagiria** CA horrekin sinatu: *Certificates → Add → Server Certificate*, **SAN** eremuan zerbitzariaren IPa/izena.
+3. `.crt` eta `.key` zerbitzarira kopiatu:
 
 ```bash
 sudo cp biohealth-dmz.crt /etc/ssl/certs/
 sudo cp biohealth-dmz.key /etc/ssl/private/
-sudo chmod 600 /etc/ssl/private/biohealth-dmz.key
+sudo chmod 600 /etc/ssl/private/biohealth-dmz.key    # gakoa root-ek bakarrik irakur dezake
 ```
 
-4. **CA-pfsense** bezeroetan konfiantzazko erro-ziurtagiri gisa instalatu da (*Konfiantzazko erro-ziurtagiri-emaileak*), eta horregatik nabigatzaileak ez du abisurik erakusten.
+4. **CA-pfsense bezeroetan instalatu** *Konfiantzazko erro-ziurtagiri-emaileak* biltegian → nabigatzaileak ez du abisurik ematen.
 
-### 2.2 Egiaztapena
+> ℹ️ Nabigatzaileek **SAN** eremua begiratzen dute, ez CN-a. Helbide-barran idatzitakoak (IPa edo izena) SAN-en egon behar du.
 
-```text
-$ openssl x509 -in /etc/ssl/certs/biohealth-dmz.crt -noout -subject -issuer -enddate -ext subjectAltName
-subject=CN = 192.168.20.10
-issuer=CN = CA-pfsense
-notAfter=Dec  1 07:54:01 2036 GMT
-X509v3 Subject Alternative Name:
-    IP Address:192.168.20.10
+### 2.2 Zerbitzarian
 
-$ openssl x509 -in /etc/ssl/certs/intranet.crt -noout -subject -issuer -ext subjectAltName
-subject=CN = intfranet.biohealth.local
-issuer=CN = CA-pfsense
-X509v3 Subject Alternative Name:
-    DNS:intfranet.biohealth.local, IP Address:192.168.10.4, DNS:intranet.biohealth.local
-```
+![DMZko ziurtagiria](irudiak/s03_ziurtagiria_dmz.png)
+*Jaulkitzailea `CA-pfsense`, SAN = `192.168.20.10`, 2036ra arte baliozkoa. Gakoa `600` baimenekin. Konexioak **TLS 1.3** erabiltzen du.*
 
-> ℹ️ Nabigatzaileek **SAN** eremua egiaztatzen dute (ez CN-a). Helbide-barran idatzitako izenak edo IPak SAN-en egon behar du. Intranetaren ziurtagiriak izena eta IPa ditu; DMZkoak IPa bakarrik (ikus 9. atala).
+### 2.3 Bezeroan
+
+CA-pfsense Windows-en erro-biltegian dago:
+
+![CA konfiantzazkoa](irudiak/c09_ca_konfiantzazkoa.png)
+*`certutil -store root CA-pfsense` → "Entidades de certificación raíz de confianza".*
+
+Ondorioz, web publikoa **abisurik gabe** irekitzen da:
+
+![Konexio segurua](irudiak/c01_web_dmz_segurua.png)
+*"La conexión es segura".*
+
+| Ziurtagiriaren datuak | Ziurtagiri-katea |
+|---|---|
+| ![Ziurtagiria nabigatzailean](irudiak/c02_ziurtagiria_dmz_nabigatzailean.png) | ![Ziurtagiri-katea](irudiak/c03_ziurtagiri_katea.png) |
+| Emisorea CA-pfsense, 2026-12-04 → 2036-12-01 | Hierarkia: `CA-pfsense` → `192.168.20.10` |
+
+### 2.4 Intraneta (LAN)
+
+Intranetak ziurtagiri propioa du (`intranet.crt`, SAN = `intranet.biohealth.local` + `192.168.10.4`) eta bera ere HTTPSra birbideratzen du. Xehetasunak [WAE atalean](../02_WAE_IAW/README.md).
+
+![Intranetaren ziurtagiria](irudiak/c10_intranet_ziurtagiria.png)
+*LANeko bezeroan (jfbkasgfle): `intranet.biohealth.local` konexio segurua, CA-pfsense-k sinatua, 2036ra arte. CN-ak akats tipografiko bat du (`intfranet`), baina nabigatzaileak SAN-a begiratzen duenez (`intranet.biohealth.local` barne) ez du eraginik.*
+
+---
 
 ## 3. Web publikoa (DMZ)
+
+![Web publikoa](irudiak/c00_web_publikoa.png)
+*BioHealth-en web publikoa (WordPress + Astra) BezeroDMZ-tik ikusita.*
 
 ### 3.1 Instalazioa
 
 ```bash
 sudo apt install apache2 mariadb-server php libapache2-mod-php php-mysql
-sudo a2enmod ssl rewrite
-sudo a2ensite default-ssl
+sudo a2enmod ssl rewrite          # HTTPS eta birbideratzeak
+sudo a2ensite default-ssl         # 443 ataka
 sudo systemctl reload apache2
 ```
 
 ### 3.2 Ostalari birtualak
 
-**HTTP (80)** — beti HTTPSra birbideratzen du (301):
+| Fitxategia | Ataka | Zer egiten du |
+|---|---|---|
+| [`dmz-000-default.conf`](kodea/dmz-000-default.conf) | 80 | Dena **301**-ekin HTTPSra |
+| [`dmz-default-ssl.conf`](kodea/dmz-default-ssl.conf) | 443 | TLS + CA-pfsense-ren ziurtagiria |
 
 ```apache
-# /etc/apache2/sites-available/000-default.conf  (192.168.20.10 · DMZ)
-<VirtualHost *:80>
-	ServerAdmin webmaster@localhost
-	DocumentRoot /var/www/html
-	ErrorLog ${APACHE_LOG_DIR}/error.log
-	CustomLog ${APACHE_LOG_DIR}/access.log combined
-	ServerName www.biohealth.local
-	RewriteEngine On
-	RewriteRule ^/(.*)$ https://192.168.20.10/$1 [R=301,L]
-</VirtualHost>
+# 80 → 443
+RewriteEngine On
+RewriteRule ^/(.*)$ https://192.168.20.10/$1 [R=301,L]
+
+# 443
+SSLEngine on
+SSLCertificateFile    /etc/ssl/certs/biohealth-dmz.crt
+SSLCertificateKeyFile /etc/ssl/private/biohealth-dmz.key
 ```
 
-**HTTPS (443)**:
+![Apache ostalariak](irudiak/s02_apache_vhost.png)
+*Bi ostalariak, `Syntax OK` eta `ssl` + `rewrite` moduluak gaituta.*
 
-```apache
-# /etc/apache2/sites-available/default-ssl.conf  (192.168.20.10 · DMZ)
-<IfModule mod_ssl.c>
-    <VirtualHost _default_:443>
-        ServerAdmin webmaster@localhost
-        DocumentRoot /var/www/html
-        ErrorLog ${APACHE_LOG_DIR}/error.log
-        CustomLog ${APACHE_LOG_DIR}/access.log combined
-        SSLEngine on
-        SSLCertificateFile /etc/ssl/certs/biohealth-dmz.crt
-        SSLCertificateKeyFile /etc/ssl/private/biohealth-dmz.key
-        <FilesMatch "\.(cgi|shtml|phtml|php)$">
-                SSLOptions +StdEnvVars
-        </FilesMatch>
-        <Directory /usr/lib/cgi-bin>
-                SSLOptions +StdEnvVars
-        </Directory>
-    </VirtualHost>
-</IfModule>
-```
+### 3.3 Probak
 
-| Direktiba | Funtzioa |
+![HTTP eta HTTPS probak](irudiak/s04_http_https_probak.png)
+*`http://` → **301** `https://`-ra (bidea mantenduz); `https://` → **200**, orriaren izenburua `Biohealth-WebD`.*
+
+### 3.4 WordPress
+
+| Ezarpena | Balioa |
 |---|---|
-| `RewriteRule ^/(.*)$ https://… [R=301,L]` | Eskaera guztiak HTTPSra, bide berarekin (301 = behin betiko) |
-| `SSLEngine on` | TLS aktibatu |
-| `SSLCertificateFile` / `KeyFile` | CA-pfsense-k sinatutako ziurtagiria eta gakoa |
-| `SSLProtocol all -SSLv3` (`mods-enabled/ssl.conf`) | SSLv3 (POODLE) desgaituta |
-
-### 3.3 WordPress publikoa
-
-| | |
-|---|---|
-| Datu-basea | `wordpress_dmz` (lokala, `wp_dmz_user@localhost`) |
+| Datu-basea | `wordpress_dmz` (lokala, `localhost`) |
 | Gunearen izena | Biohealth-WebD |
 | URLa | `https://192.168.20.10` |
 | Gaia | Astra |
+| Diseinua | `mu-plugins/biohealth-diseinua` (intranetaren kolore berak, CSS lokala) |
 
-URLak HTTPSra eguneratu ziren WP-CLI bidez (lehenago `http://`):
-
-```bash
-mysqldump wordpress_dmz > /root/wordpress_dmz_pre_https_20261214.sql      # babeskopia
-sudo -u www-data wp --path=/var/www/html search-replace 'http://192.168.20.10' 'https://192.168.20.10' --skip-columns=guid
-# Success: Made 9 replacements.
-sudo -u www-data wp --path=/var/www/html option get home
-# https://192.168.20.10
-```
-
-### 3.4 Diseinu korporatiboa (intranetaren bera)
-
-Web publikoak intranetaren **itxura bera** du (urdina + berdea). *Must-use* plugin baten bidez egiten da (`wp-content/mu-plugins/`): automatikoki kargatzen da, ezin da paneletik desaktibatu eta ez du gaia aldatzen.
-
-`wp-content/mu-plugins/biohealth-diseinua.php`:
-
-```php
-<?php
-/*
-Plugin Name: BioHealth Diseinua (DMZ)
-Description: Intranetaren diseinu korporatibo bera (berdea + urdina) web publikoan. CSS lokala, kanpo-mendekotasunik gabe.
-*/
-add_action('wp_enqueue_scripts', function () {
-    $f = __DIR__ . '/biohealth-diseinua.css';
-    wp_enqueue_style('bh-diseinua', content_url('mu-plugins/biohealth-diseinua.css'), array(), filemtime($f));
-}, 99);
-add_filter('wp_resource_hints', function ($urls, $relation) {
-    if ($relation !== 'preconnect') { return $urls; }
-    return array_values(array_filter($urls, function ($u) {
-        $h = is_array($u) ? ($u['href'] ?? '') : $u;
-        return strpos($h, 'fonts.googleapis.com') === false && strpos($h, 'fonts.gstatic.com') === false;
-    }));
-}, 99, 2);
-```
-
-`wp-content/mu-plugins/biohealth-diseinua.css`:
-
-```css
-/* ===== BioHealth diseinu korporatiboa - Web publikoa (DMZ) ===== */
-:root{--bh-blue:#0b4f8a;--bh-blue2:#1565c0;--bh-green:#178a5b;--bh-green2:#22a86b;--bh-ink:#1f2d3d;--bh-line:#dbe6ef}
-body,.site,#content,.site-content,.ast-plain-container,.ast-separate-container,.ast-container,#primary,.entry-content,article.page,article.post,.ast-article-single,.ast-article-post{background:transparent !important}
-body{background:linear-gradient(180deg,#eef5fb 0%,#f2f8f4 100%) fixed !important;color:var(--bh-ink) !important;font-family:"Segoe UI",Roboto,Helvetica,Arial,sans-serif !important}
-.ast-primary-header-bar,.main-header-bar,.site-header,.ast-main-header-wrap,.ast-above-header-bar,.ast-below-header-bar{background:linear-gradient(90deg,var(--bh-blue) 0%,#13706f 60%,var(--bh-green) 100%) !important;border-bottom:3px solid var(--bh-green2) !important;box-shadow:0 3px 14px rgba(11,79,138,.25)}
-.site-title a,.site-description,.ast-site-identity a{color:#fff !important}
-.main-header-menu .menu-link,.ast-builder-menu .menu-item>.menu-link{color:#fff !important;font-weight:600 !important;border-radius:8px;padding:8px 14px !important;transition:background .2s}
-.main-header-menu .menu-item:hover>.menu-link{background:rgba(255,255,255,.15) !important}
-.main-header-menu .current-menu-item>.menu-link{background:rgba(255,255,255,.22) !important;box-shadow:inset 0 -3px 0 #b9f0d3}
-.main-header-menu .sub-menu{background:#0b4f8a !important;border-radius:8px}
-.ast-mobile-menu-trigger-minimal,.menu-toggle{color:#fff !important}
-.ast-header-social-wrap,.ast-builder-social-element,.header-social-item{display:none !important}
-.entry-title,.entry-content h1,.page-title{color:var(--bh-blue) !important;font-weight:700 !important}
-.entry-header .entry-title:after{content:"";display:block;width:64px;height:4px;margin-top:10px;border-radius:2px;background:linear-gradient(90deg,var(--bh-blue2),var(--bh-green2))}
-.entry-content h2,.entry-content h3,.entry-content h4{color:var(--bh-blue) !important}
-.entry-content a:not(.wp-block-button__link){color:var(--bh-blue2) !important}
-.entry-content a:not(.wp-block-button__link):hover{color:var(--bh-green) !important}
-.ast-separate-container .ast-article-single,.ast-separate-container .ast-article-post,.ast-plain-container .entry-content>*:not(.alignfull){border-radius:12px}
-.ast-separate-container .ast-article-single,.ast-separate-container .ast-article-post{background:#fff !important;border:1px solid var(--bh-line);box-shadow:0 6px 18px rgba(16,42,67,.08)}
-.wp-block-button__link,.ast-button,.button,button,input[type=submit],.wp-block-search__button{background:linear-gradient(135deg,var(--bh-blue2),var(--bh-green)) !important;color:#fff !important;border:none !important;border-radius:8px !important;box-shadow:0 3px 10px rgba(21,101,192,.25)}
-.wp-block-button__link:hover,.ast-button:hover,button:hover,input[type=submit]:hover{filter:brightness(1.08)}
-.wp-block-table table,.entry-content table{border-radius:10px;overflow:hidden;border-collapse:collapse}
-.wp-block-table th,.entry-content th{background:var(--bh-blue) !important;color:#fff !important}
-.entry-content tr:nth-child(even) td{background:#f5f9fc}
-.wp-block-cover,.wp-block-group.has-background{border-radius:12px}
-blockquote,.wp-block-quote{border-left:5px solid var(--bh-green) !important;background:#fff;border-radius:8px;padding:14px 20px}
-input[type=text],input[type=email],input[type=search],textarea{border:1px solid #c5d5e4 !important;border-radius:8px !important}
-.site-footer,.site-below-footer-wrap,.site-primary-footer-wrap,.site-above-footer-wrap,.ast-small-footer{background:#0b2f4f !important;color:#cfe3f2 !important}
-.site-footer a{color:#9fe0c0 !important}
-```
+URLak HTTPSra pasatzeko WP-CLI erabili zen (aurretik babeskopia eginda):
 
 ```bash
-sudo chown -R www-data:www-data /var/www/html/wp-content/mu-plugins
-php -l /var/www/html/wp-content/mu-plugins/biohealth-diseinua.php
-curl -sk https://192.168.20.10/ | grep -o "biohealth-diseinua.css[^'\"]*"
-# biohealth-diseinua.css?ver=1797270825
+mysqldump wordpress_dmz > /root/wordpress_dmz_pre_https.sql
+sudo -u www-data wp --path=/var/www/html search-replace \
+     'http://192.168.20.10' 'https://192.168.20.10' --skip-columns=guid
 ```
 
-## 4. Intraneta (LAN)
+![WordPress](irudiak/s05_wordpress.png)
+*WP-CLI bidez (`$W` = `sudo -u www-data wp --path=/var/www/html`): URLa HTTPS, Astra gaia, WordPress 7.2, diseinu-plugina eta datu-base lokala.*
 
-Intranetaren ostalari birtualak ([WAE](../02_WAE_IAW/#12-https-eta-apache)):
+> 💡 Diseinua **must-use plugin** batean dago: automatikoki kargatzen da, ezin da paneletik desaktibatu eta ez du gaia aldatzen. Google Fonts-en loturak ere kentzen ditu (ez da kanpora ezer deskargatzen).
 
-**HTTP (80)** — HTTPSra birbideratu, `/glpi` izan ezik (GLPI agenteek HTTP erabil dezaten):
+---
 
-```apache
-# /etc/apache2/sites-available/000-default.conf  (192.168.10.4)
-<VirtualHost *:80>
-	ServerAdmin webmaster@localhost
-	DocumentRoot /var/www/html
-	ErrorLog ${APACHE_LOG_DIR}/error.log
-	CustomLog ${APACHE_LOG_DIR}/access.log combined
-	ServerName intranet.biohealth.local
-	RewriteEngine On
-	RewriteCond %{REQUEST_URI} !^/glpi
-	RewriteRule ^/(.*)$ https://intranet.biohealth.local/$1 [R=301,L]
-</VirtualHost>
-```
+## 4. DNS zerbitzaria (BIND 9)
 
-**HTTPS (443)**:
+`www-dmz`-ek `biohealth.local` zona kudeatzen du DMZrako (LANean DC01 da DNS nagusia).
 
-```apache
-# /etc/apache2/sites-available/default-ssl.conf  (192.168.10.4)
-<IfModule mod_ssl.c>
-    <VirtualHost _default_:443>
-        ServerAdmin webmaster@localhost
-        DocumentRoot /var/www/html
-        ErrorLog ${APACHE_LOG_DIR}/error.log
-        CustomLog ${APACHE_LOG_DIR}/access.log combined
-        SSLEngine on
-        SSLCertificateFile /etc/ssl/certs/intranet.crt
-        SSLCertificateKeyFile /etc/ssl/private/intranet.key
-        <FilesMatch "\.(cgi|shtml|phtml|php)$">
-                SSLOptions +StdEnvVars
-        </FilesMatch>
-        <Directory /usr/lib/cgi-bin>
-                SSLOptions +StdEnvVars
-        </Directory>
-    </VirtualHost>
-</IfModule>
-```
-
-**UpdraftPlus-en kopiak babestu** (`/etc/apache2/conf-available/updraft-deny.conf`, `a2enconf updraft-deny`):
-
-```apache
-<Directory /var/www/html/wp-content/updraft>
-    Require all denied
-</Directory>
-```
-
-**WordPress-en URLak** (`wp-config.php`):
-
-```php
-define('WP_HOME', 'https://intranet.biohealth.local');
-define('WP_SITEURL', 'https://intranet.biohealth.local');
-```
-
-## 5. DNS zerbitzaria (BIND 9)
-
-`www-dmz`-ek **BIND 9** du `biohealth.local` zonaren zerbitzari nagusi (*master*) gisa, eta `20.168.192.in-addr.arpa` alderantzizko zonarena.
-
-### 5.1 Instalazioa
+### 4.1 Instalazioa eta zonak
 
 ```bash
 sudo apt install bind9 bind9utils dnsutils
-sudo systemctl enable --now named
 ```
 
-### 5.2 Zonen deklarazioa — `/etc/bind/named.conf.local`
+| Fitxategia | Edukia |
+|---|---|
+| [`named.conf.local`](kodea/named.conf.local) | Bi zonen deklarazioa (`type master`) |
+| [`db.biohealth.local`](kodea/db.biohealth.local) | Zona zuzena (izena → IP) |
+| [`db.192.168.20`](kodea/db.192.168.20) | Alderantzizko zona (IP → izena) |
 
-```text
-zone "biohealth.local" {
-    type master;
-    file "/etc/bind/db.biohealth.local";
-};
+![DNS zonak](irudiak/s06_dns_zonak.png)
+*Hiru fitxategiak: zonen deklarazioa, zona zuzena eta alderantzizkoa.*
 
-zone "20.168.192.in-addr.arpa" {
-    type master;
-    file "/etc/bind/db.192.168.20";
-};
-```
-
-### 5.3 Zona zuzena — `/etc/bind/db.biohealth.local`
-
-```text
-$TTL    604800
-@       IN      SOA     ns1.biohealth.local. admin.biohealth.local. (
-                        2026121401      ; Serial
-                         604800         ; Refresh
-                          86400         ; Retry
-                        2419200         ; Expire
-                         604800 )       ; Negative Cache TTL
-;
-@       IN      NS      ns1.biohealth.local.
-ns1     IN      A       192.168.20.10
-web     IN      A       192.168.10.4
-www     IN      A       192.168.20.10
-pfsense IN      A       192.168.20.254
-intranet IN      A       192.168.10.4
-```
-
-| Erregistroa | Mota | Balioa | Funtzioa |
+| Erregistroa | Mota | Balioa | Zertarako |
 |---|---|---|---|
-| `@` | SOA | ns1.biohealth.local. | Zonaren agintea; serie-zenbakia `AAAAHHEEnn` formatuan |
-| `@` | NS | ns1.biohealth.local. | Zonaren izen-zerbitzaria |
-| `ns1` | A | 192.168.20.10 | DNS zerbitzaria bera |
+| `@` | SOA / NS | `ns1.biohealth.local.` | Zonaren agintea |
+| `ns1` | A | 192.168.20.10 | DNS zerbitzaria |
 | `www` | A | 192.168.20.10 | Web publikoa |
-| `web` | A | 192.168.10.4 | Intraneta (izen zaharra) |
-| `intranet` | A | 192.168.10.4 | Intraneta |
-| `pfsense` | A | 192.168.20.254 | Suebakia (DMZ interfazea) |
+| `intranet` / `web` | A | 192.168.10.4 | Intraneta |
+| `pfsense` | A | 192.168.20.254 | Suebakia |
+| `10` | PTR | `www` / `ns1` | Alderantzizkoa |
+| `254` | PTR | `pfsense` | Alderantzizkoa |
 
-### 5.4 Alderantzizko zona — `/etc/bind/db.192.168.20`
-
-```text
-$TTL    604800
-@       IN      SOA     ns1.biohealth.local. admin.biohealth.local. (
-                        2026121401 ; Serial
-                        604800     ; Refresh
-                        86400      ; Retry
-                        2419200    ; Expire
-                        604800 )   ; Negative Cache TTL
-@       IN      NS      ns1.biohealth.local.
-10      IN      PTR     www.biohealth.local.
-10      IN      PTR     ns1.biohealth.local.
-254     IN      PTR     pfsense.biohealth.local.
-```
-
-PTR erregistroek IP → izena itzulpena egiten dute (adib. log-etan IPen ordez izenak ikusteko, edo posta-zerbitzarien egiaztapenetarako).
-
-### 5.5 Egiaztatu eta kargatu
+### 4.2 Egiaztapena
 
 ```bash
-sudo named-checkconf                                                   # sintaxia
-sudo named-checkzone biohealth.local /etc/bind/db.biohealth.local      # OK
-sudo named-checkzone 20.168.192.in-addr.arpa /etc/bind/db.192.168.20   # OK
-sudo rndc reload                                                       # server reload successful
+sudo named-checkconf
+sudo named-checkzone biohealth.local /etc/bind/db.biohealth.local
+sudo rndc reload
 ```
 
-> ⚠️ Zona-fitxategi bat aldatzen den bakoitzean, **serie-zenbakia handitu** behar da; bestela bigarren mailako zerbitzariek ez dute aldaketa jasoko.
+![DNS probak](irudiak/s07_dns_probak.png)
+*Sintaxia OK, bi zonak kargatuta (serial 2026121401) eta `dig` kontsultek erantzun zuzena.*
 
-### 5.6 DNS zerbitzariak sarean
+Bezeroan ere:
 
-| Sarea | DNS nagusia | Zonak |
-|---|---|---|
-| LAN | **DC01** (Windows Server, 192.168.10.100) | Active Directory-ri lotutako `biohealth.local` |
-| DMZ | **www-dmz** (BIND 9, 192.168.20.10) | `biohealth.local` + `20.168.192.in-addr.arpa` |
+![DNS bezeroan](irudiak/c08_dns_bezeroan.png)
+*`nslookup` BezeroDMZ-tik: `www` → .20.10, `intranet` → .10.4, eta alderantzizkoa.*
 
-## 6. SFTP zerbitzua (chroot)
+> ⚠️ Zona-fitxategia aldatzen den bakoitzean **serie-zenbakia handitu** behar da (`AAAAHHEEnn`).
 
-### 6.1 Zergatik SFTP
+---
+
+## 5. SFTP zerbitzua + FileZilla
+
+### 5.1 Zergatik SFTP eta ez FTP
 
 | | FTP | **SFTP** |
 |---|---|---|
-| Zifratzea | ❌ Testu laua (pasahitzak barne) | ✅ SSH bidez zifratua |
-| Atakak | 21 + datu-atakak | 22 bakarrik |
-| Suebakia | Konplexua (modu aktiboa/pasiboa) | Erraza |
-| Zerbitzu gehigarria | vsftpd / proftpd | Ez (OpenSSH) |
+| Zifratzea | ❌ Testu laua (pasahitzak ere) | ✅ SSH bidez |
+| Atakak | 21 + datu-atakak | **22** bakarrik |
+| Suebakia | Konplexua (aktibo/pasibo) | Erraza |
+| Software gehigarria | vsftpd / proftpd | Ez (OpenSSH) |
 
-### 6.2 Diseinua
+### 5.2 Diseinua
 
-| Elementua | Balioa | Baimenak |
-|---|---|---|
-| Taldea | `sftpbezeroak` | — |
-| Erabiltzailea | `sftpbiohealth` | Shell-ik gabe (`/usr/sbin/nologin`) |
-| `/srv/sftp` | Oinarria | `root:root 755` |
-| `/srv/sftp/sftpbiohealth` | **Chroot-a** (erabiltzailearen `/`) | `root:root 755` |
-| `/srv/sftp/sftpbiohealth/fitxategiak` | Idazteko karpeta | `sftpbiohealth:sftpbezeroak 750` |
+```
+/srv/sftp                         root:root           755
+└── sftpbiohealth                 root:root           755   ← chroot (erabiltzailearen "/")
+    └── fitxategiak               sftpbiohealth:sftpbezeroak  750   ← hemen idazten du
+```
 
-> OpenSSH-ren arauak: chroot karpeta eta haren **goiko karpeta guztiak `root`-enak** izan behar dira eta beste inork ezin du haietan idatzi. Horregatik erabiltzaileak azpikarpeta batean (`fitxategiak/`) idazten du.
-
-### 6.3 Erabiltzailea eta karpetak sortu
+- Taldea: `sftpbezeroak` · Erabiltzailea: `sftpbiohealth`, **shell-ik gabe** (`/usr/sbin/nologin`).
+- OpenSSH-ren araua: chroot karpeta eta haren gurasoak **root-enak** izan behar dira eta inork ezin du idatzi → horregatik `fitxategiak/` azpikarpeta.
 
 ```bash
-# Babeskopia
-cp -p /etc/ssh/sshd_config /root/sshd_config.bak-20261214
-
-# Taldea eta erabiltzailea (shell-ik gabe, home-a chroot barruan)
 groupadd -f sftpbezeroak
 useradd -M -d /srv/sftp/sftpbiohealth -s /usr/sbin/nologin -g sftpbezeroak sftpbiohealth
 passwd sftpbiohealth
 
-# Karpeten egitura eta baimenak
 mkdir -p /srv/sftp/sftpbiohealth/fitxategiak
 chown root:root /srv/sftp /srv/sftp/sftpbiohealth
-chmod 755 /srv/sftp /srv/sftp/sftpbiohealth
+chmod 755       /srv/sftp /srv/sftp/sftpbiohealth
 chown sftpbiohealth:sftpbezeroak /srv/sftp/sftpbiohealth/fitxategiak
 chmod 750 /srv/sftp/sftpbiohealth/fitxategiak
 ```
 
-```text
-$ ls -ld /srv/sftp /srv/sftp/sftpbiohealth /srv/sftp/sftpbiohealth/fitxategiak
-drwxr-xr-x 3 root          root         4096 dic 14 17:29 /srv/sftp
-drwxr-xr-x 3 root          root         4096 dic 14 17:29 /srv/sftp/sftpbiohealth
-drwxr-x--- 2 sftpbiohealth sftpbezeroak 4096 dic 14 17:29 /srv/sftp/sftpbiohealth/fitxategiak
-$ id sftpbiohealth
-uid=1001(sftpbiohealth) gid=1001(sftpbezeroak) groups=1001(sftpbezeroak)
+![SFTP erabiltzailea](irudiak/s08_sftp_erabiltzailea.png)
+*Taldea, erabiltzailea (`nologin` shell-a) eta karpeten jabeak/baimenak.*
+
+### 5.3 OpenSSH konfigurazioa
+
+[`sshd_sftp.conf`](kodea/sshd_sftp.conf) (`/etc/ssh/sshd_config`-en amaieran):
+
 ```
-
-### 6.4 OpenSSH konfigurazioa
-
-```text
-# /etc/ssh/sshd_config  (aldatutako lerroak)
 Subsystem sftp internal-sftp
 
-# BioHealth: SFTP erabiltzaileak bere karpetan giltzapetuta (chroot)
 Match Group sftpbezeroak
     ChrootDirectory /srv/sftp/%u
     ForceCommand internal-sftp -l INFO
@@ -458,21 +293,60 @@ Match Group sftpbezeroak
     PermitTunnel no
 ```
 
-| Direktiba | Funtzioa |
+| Direktiba | Zertarako |
 |---|---|
-| `Subsystem sftp internal-sftp` | SSHren barneko SFTP zerbitzaria (chroot barruan kanpoko binariorik behar ez duena) |
-| `Match Group sftpbezeroak` | Ondorengo arauak talde honetako erabiltzaileei bakarrik |
-| `ChrootDirectory /srv/sftp/%u` | `%u` = erabiltzaile-izena → bakoitza bere karpetan |
-| `ForceCommand internal-sftp -l INFO` | SFTP bakarrik (ez shell, ez komandorik) + logak INFO mailan |
-| `AllowTcpForwarding no` | Tunel TCPrik ez |
-| `X11Forwarding no` / `PermitTunnel no` | X11 eta tun gailurik ez |
+| `internal-sftp` | SSHren barneko SFTPa, chroot barruan binariorik behar ez duena |
+| `Match Group sftpbezeroak` | Arauak talde honetakoei bakarrik |
+| `ChrootDirectory /srv/sftp/%u` | Bakoitza bere karpetan giltzapetuta (`%u` = erabiltzailea) |
+| `ForceCommand internal-sftp -l INFO` | SFTP bakarrik, shell-ik ez; logak INFO mailan |
+| `AllowTcpForwarding` / `X11Forwarding` / `PermitTunnel no` | Tunelik ez |
 
 ```bash
-sshd -t && systemctl reload ssh && echo SSHD_OK
-# SSHD_OK
+sshd -t && systemctl reload ssh
 ```
 
-Erabiltzaile berriak gehitzeko, nahikoa da taldean sartzea eta haren karpeta sortzea:
+![sshd konfigurazioa](irudiak/s09_sshd_config.png)
+*Konfigurazioa, `SSHD_OK` eta sshd 22 atakan entzuten.*
+
+### 5.4 FileZilla-rekin konektatu
+
+**1. urratsa — Gune-kudeatzailea** (*Archivo → Gestor de sitios → Nuevo sitio*):
+
+| Eremua | Balioa |
+|---|---|
+| Protokoloa | **SFTP - SSH File Transfer Protocol** |
+| Zerbitzaria / Ataka | `192.168.20.10` / `22` |
+| Sarbide modua | **Preguntar la contraseña** (pasahitza ez da gordetzen) |
+| Erabiltzailea | `sftpbiohealth` |
+
+![FileZilla gune-kudeatzailea](irudiak/c04_filezilla_gune_kudeatzailea.png)
+
+**2. urratsa — Konektatu.** Erabiltzaileak `/` ikusten du, baina benetan `/srv/sftp/sftpbiohealth` da: `fitxategiak` karpeta bakarrik.
+
+![FileZilla konektatuta](irudiak/c05_filezilla_konektatuta.png)
+*"Directorio "/" listado correctamente" — chroot-aren barruan.*
+
+**3. urratsa — Fitxategi bat igo** `fitxategiak/` karpetara (klik bikoitza fitxategian):
+
+![FileZilla igoera](irudiak/c06_filezilla_igoera.png)
+*"Transferencia correcta" — `astra-export.dat` (2.289 byte) igota.*
+
+**4. urratsa — Chroot-a probatu.** `/etc` irekitzen saiatuta:
+
+![FileZilla chroot](irudiak/c07_filezilla_chroot.png)
+*`SSH_FX_NO_SUCH_FILE`: erabiltzaileak ez du sistemaren karpetarik ikusten.*
+
+### 5.5 Zerbitzariaren aldetik
+
+![SFTP zerbitzarian](irudiak/s11_sftp_zerbitzarian.png)
+*Fitxategia `sftpbiohealth:sftpbezeroak` jabearekin heldu da, eta `auth.log`-ek BezeroDMZ-ren (192.168.20.32) saioak erregistratzen ditu.*
+
+Eta SSH arrunta ez dago baimenduta (shell-ik ez):
+
+![SSH ukatuta](irudiak/c11_ssh_ukatuta.png)
+*`ssh` bidez sartzen saiatuta: "This service allows sftp connections only."*
+
+### 5.6 Erabiltzaile berriak
 
 ```bash
 useradd -M -d /srv/sftp/BERRIA -s /usr/sbin/nologin -g sftpbezeroak BERRIA
@@ -480,132 +354,84 @@ mkdir -p /srv/sftp/BERRIA/fitxategiak && chown root:root /srv/sftp/BERRIA
 chown BERRIA:sftpbezeroak /srv/sftp/BERRIA/fitxategiak && chmod 750 /srv/sftp/BERRIA/fitxategiak
 ```
 
-### 6.5 Erabilera (espero den portaera)
+Taldean sartzearekin nahikoa da: `Match Group` arauak automatikoki aplikatzen zaizkio.
 
-```text
-$ sftp sftpbiohealth@192.168.20.10
-sftp> pwd          # "/" → benetan /srv/sftp/sftpbiohealth
-sftp> ls           # fitxategiak
-sftp> cd fitxategiak
-sftp> put txostena.pdf
-sftp> cd /etc      # ezin da chroot-etik irten
+---
 
-$ ssh sftpbiohealth@192.168.20.10
-This service allows sftp connections only.
-```
+## 6. Suebakia
 
-FileZilla-rekin: *Ostalaria* `sftp://192.168.20.10`, *Ataka* `22`.
+Bi mailatan:
 
-## 7. Suebakia (UFW)
-
-```text
-$ ufw status
-Status: active
-
-To                         Action      From
---                         ------      ----
-OpenSSH                    ALLOW       Anywhere
-Apache Full                ALLOW       Anywhere
-10000/tcp                  ALLOW       Anywhere
-53                         ALLOW       Anywhere
-OpenSSH (v6)               ALLOW       Anywhere (v6)
-Apache Full (v6)           ALLOW       Anywhere (v6)
-10000/tcp (v6)             ALLOW       Anywhere (v6)
-53 (v6)                    ALLOW       Anywhere (v6)
-```
-
-| Araua | Zerbitzua |
-|---|---|
-| OpenSSH | SSH / SFTP (22) |
-| Apache Full | HTTP 80 + HTTPS 443 |
-| 10000/tcp | Webmin |
-| 53 | DNS |
+| Maila | Non | Zer egiten du |
+|---|---|---|
+| **Sarea** | pfSense (fw01) | DMZ → LAN blokeatu (ikus [1. atala](#1-topologia)) |
+| **Zerbitzaria** | UFW (www-dmz) | Behar diren atakak bakarrik ireki |
 
 ```bash
-ufw allow OpenSSH
-ufw allow "Apache Full"
-ufw allow 53
-ufw allow 10000/tcp
+ufw default deny incoming
+ufw allow OpenSSH          # 22  · SSH/SFTP
+ufw allow "Apache Full"    # 80 + 443
+ufw allow 53               # DNS
+ufw allow 10000/tcp        # Webmin
 ufw enable
 ```
 
-Entzuten ari diren zerbitzuak:
+![UFW](irudiak/s10_ufw.png)
+*Sarrerako trafikoa ukatuta lehenetsiz; irekitako atakak bat datoz entzuten ari diren zerbitzuekin (sshd, named, apache2).*
 
-```text
-$ ss -tlnp | grep -E ':(80|443|22|53) '
-LISTEN 0 10   192.168.20.10:53  0.0.0.0:*  users:(("named",...))
-LISTEN 0 10       127.0.0.1:53  0.0.0.0:*  users:(("named",...))
-LISTEN 0 128        0.0.0.0:22  0.0.0.0:*  users:(("sshd",...))
-LISTEN 0 511              *:443       *:*  users:(("apache2",...))
-LISTEN 0 511              *:80        *:*  users:(("apache2",...))
-```
+---
 
-## 8. Egiaztapenak
+## 7. Egiaztapenen laburpena
 
-### 8.1 Web publikoa
+| # | Proba | Emaitza | Argazkia |
+|---|---|---|---|
+| 1 | `http://192.168.20.10` | ✅ 301 → https | [s04](irudiak/s04_http_https_probak.png) |
+| 2 | `https://192.168.20.10` | ✅ 200, TLS 1.3 | [s03](irudiak/s03_ziurtagiria_dmz.png) · [s04](irudiak/s04_http_https_probak.png) |
+| 3 | Ziurtagiria nabigatzailean | ✅ Segurua, CA-pfsense | [c01](irudiak/c01_web_dmz_segurua.png) · [c02](irudiak/c02_ziurtagiria_dmz_nabigatzailean.png) |
+| 4 | Intranetaren ziurtagiria | ✅ Segurua | [c10](irudiak/c10_intranet_ziurtagiria.png) |
+| 5 | DNS zuzena eta alderantzizkoa | ✅ | [s07](irudiak/s07_dns_probak.png) · [c08](irudiak/c08_dns_bezeroan.png) |
+| 6 | SFTP konexioa (FileZilla) | ✅ | [c05](irudiak/c05_filezilla_konektatuta.png) |
+| 7 | Fitxategia igo | ✅ | [c06](irudiak/c06_filezilla_igoera.png) · [s11](irudiak/s11_sftp_zerbitzarian.png) |
+| 8 | Chroot-etik irten | ❌ Ezin (nahi bezala) | [c07](irudiak/c07_filezilla_chroot.png) |
+| 9 | SSH shell-a | ❌ Ukatuta (nahi bezala) | [c11](irudiak/c11_ssh_ukatuta.png) |
+| 10 | DMZ → LAN | ❌ Blokeatuta (nahi bezala) | [s12](irudiak/s12_dmz_lan_isolamendua.png) |
 
-```text
-$ curl -s  -o /dev/null -w "%{http_code} %{redirect_url}\n" http://192.168.20.10/
-301 https://192.168.20.10/
-$ curl -sk -o /dev/null -w "%{http_code}\n" https://192.168.20.10/
-200
-$ curl -sk -o /dev/null -w "%{http_code}\n" https://192.168.20.10/wp-content/mu-plugins/biohealth-diseinua.css
-200
-```
+---
 
-### 8.2 Intraneta
-
-```text
-$ curl -s  -o /dev/null -w "%{http_code} %{redirect_url}\n" http://intranet.biohealth.local/
-301 https://intranet.biohealth.local/
-$ curl -s  -o /dev/null -w "%{http_code}\n" http://intranet.biohealth.local/glpi/
-200
-$ curl -sk -o /dev/null -w "%{http_code}\n" https://intranet.biohealth.local/
-200
-```
-
-### 8.3 DNS
-
-```text
-$ dig +short @192.168.20.10 www.biohealth.local
-192.168.20.10
-$ dig +short @192.168.20.10 intranet.biohealth.local
-192.168.10.4
-$ dig +short @192.168.20.10 -x 192.168.20.10
-www.biohealth.local.
-ns1.biohealth.local.
-```
-
-### 8.4 SFTP
-
-```text
-$ sshd -t && echo OK
-OK
-$ grep -E "^Subsystem|^Match|Chroot|ForceCommand" /etc/ssh/sshd_config
-Subsystem sftp internal-sftp
-Match Group sftpbezeroak
-    ChrootDirectory /srv/sftp/%u
-    ForceCommand internal-sftp -l INFO
-```
-
-## 9. Arazoen ebazpena
+## 8. Arazoen ebazpena
 
 | Arazoa | Kausa | Konponbidea |
 |---|---|---|
-| Intranetean *"Ez da segurua"*, ziurtagiria zuzena izan arren | WordPress-ek `http://` URLak sortzen zituen (`WP_HOME` / `WP_SITEURL` `wp-config.php`-n) eta 80 atakak ez zuen birbideratzen | `wp-config.php` → `https://` + 301 birbideratzea Apache-n |
-| GLPIk ezin zuen LDAPrekin konektatu | Direktorioa `192.168.10.1`-era (Windows Server zaharra) zegoen | `glpi_authldaps.host` → `192.168.10.100` |
-| UpdraftPlus-en kopiak webetik deskarga zitezkeen (200) | Apache-k ez ditu `.htaccess` fitxategiak aplikatzen | `updraft-deny.conf` → 403 |
-| DMZ webean abisua `www.biohealth.local` erabiliz | DMZko ziurtagiriak IPa bakarrik du SAN-en | `https://192.168.20.10` erabili; ziurtagiri berria eskatu (10. atala) |
+| WordPress-ek `http://` loturak sortzen zituen HTTPS jarri ondoren | URLak datu-basean gordeta | `wp search-replace` (aurretik `mysqldump`) |
+| Abisua `https://www.biohealth.local` erabiliz | DMZko ziurtagiriak IPa bakarrik du SAN-en | `https://192.168.20.10` erabili (ikus Hobekuntzak) |
 | Izenak ez dira ebazten DC01 itzalita dagoenean | LANeko DNS nagusia Windows Server da | DMZko BIND 9 bigarren DNS gisa bezeroetan |
+| Web publikoak Google Fonts kargatzen zituen | Astra gaia | mu-plugin-ak `preconnect` loturak kentzen ditu |
 
-## 10. Hobekuntzak
+---
+
+## 9. Hobekuntzak
 
 | Arloa | Proposamena |
 |---|---|
-| DMZ ziurtagiria | pfSense-n berria sortu: SAN = `DNS:www.biohealth.local` + `IP:192.168.20.10`; WordPress `https://www.biohealth.local`-era aldatu |
-| Apache gogortzea | `ServerTokens Prod`, `ServerSignature Off`, `SSLProtocol -all +TLSv1.2 +TLSv1.3`, HSTS goiburua (`Header always set Strict-Transport-Security "max-age=31536000"`) |
-| DNS | LANeko alderantzizko zona (`10.168.192.in-addr.arpa`) eta DC01-ekin zona-transferentzia (bigarren mailako zerbitzaria) |
-| SFTP | Gako publikoen bidezko autentifikazioa (`PasswordAuthentication no` taldearentzat) eta `fail2ban` |
-| UFW | 10000/tcp (Webmin) LANetik bakarrik onartu |
+| Ziurtagiria | SAN-ean `DNS:www.biohealth.local` gehitu eta WordPress izenarekin erabili |
+| Apache | `ServerTokens Prod`, `ServerSignature Off`, HSTS goiburua, TLS 1.2+ bakarrik |
+| SFTP | Gako publikoen bidezko autentifikazioa eta `fail2ban` |
+| DNS | DC01-ekin zona-transferentzia (bigarren mailako zerbitzaria) |
+| UFW | Webmin (10000) LANetik bakarrik onartu |
 
-[⬅ Hasierara itzuli](../)
+---
+
+## 10. Kodea
+
+[`kodea/`](kodea/) karpetan zerbitzaritik kopiatutako konfigurazio-fitxategiak:
+
+| Fitxategia | Zerbitzarian | Atala |
+|---|---|---|
+| [`dmz-000-default.conf`](kodea/dmz-000-default.conf) | `/etc/apache2/sites-available/000-default.conf` | [3.2](#32-ostalari-birtualak) |
+| [`dmz-default-ssl.conf`](kodea/dmz-default-ssl.conf) | `/etc/apache2/sites-available/default-ssl.conf` | [3.2](#32-ostalari-birtualak) |
+| [`named.conf.local`](kodea/named.conf.local) | `/etc/bind/named.conf.local` | [4.1](#41-instalazioa-eta-zonak) |
+| [`db.biohealth.local`](kodea/db.biohealth.local) | `/etc/bind/db.biohealth.local` | [4.1](#41-instalazioa-eta-zonak) |
+| [`db.192.168.20`](kodea/db.192.168.20) | `/etc/bind/db.192.168.20` | [4.1](#41-instalazioa-eta-zonak) |
+| [`sshd_sftp.conf`](kodea/sshd_sftp.conf) | `/etc/ssh/sshd_config` (zatia) | [5.3](#53-openssh-konfigurazioa) |
+
+[⬅ Hasierara itzuli](../README.md)
