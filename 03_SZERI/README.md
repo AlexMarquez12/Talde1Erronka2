@@ -192,9 +192,9 @@ sudo -u www-data wp --path=/var/www/html search-replace \
 
 ---
 
-## 5. SFTP zerbitzua + FileZilla
+## 4. SFTP zerbitzua + FileZilla
 
-### 5.1 Zergatik SFTP eta ez FTP
+### 4.1 Zergatik SFTP eta ez FTP
 
 | | FTP | **SFTP** |
 |---|---|---|
@@ -203,7 +203,7 @@ sudo -u www-data wp --path=/var/www/html search-replace \
 | Suebakia | Konplexua (aktibo/pasibo) | Erraza |
 | Software gehigarria | vsftpd / proftpd | Ez (OpenSSH) |
 
-### 5.2 Diseinua
+### 4.2 Diseinua
 
 ```
 /srv/sftp                         root:root           755
@@ -229,7 +229,7 @@ chmod 750 /srv/sftp/sftpbiohealth/fitxategiak
 ![SFTP erabiltzailea](irudiak/s08_sftp_erabiltzailea.png)
 *Taldea, erabiltzailea (`nologin` shell-a) eta karpeten jabeak/baimenak.*
 
-### 5.3 OpenSSH konfigurazioa
+### 4.3 OpenSSH konfigurazioa
 
 [`sshd_sftp.conf`](kodea/sshd_sftp.conf) (`/etc/ssh/sshd_config`-en amaieran):
 
@@ -259,7 +259,7 @@ sshd -t && systemctl reload ssh
 ![sshd konfigurazioa](irudiak/s09_sshd_config.png)
 *Konfigurazioa, `SSHD_OK` eta sshd 22 atakan entzuten.*
 
-### 5.4 FileZilla-rekin konektatu
+### 4.4 FileZilla-rekin konektatu
 
 **1. urratsa — Gune-kudeatzailea** (*Archivo → Gestor de sitios → Nuevo sitio*):
 
@@ -287,7 +287,7 @@ sshd -t && systemctl reload ssh
 ![FileZilla chroot](irudiak/c07_filezilla_chroot.png)
 *`SSH_FX_NO_SUCH_FILE`: erabiltzaileak ez du sistemaren karpetarik ikusten.*
 
-### 5.5 Zerbitzariaren aldetik
+### 4.5 Zerbitzariaren aldetik
 
 ![SFTP zerbitzarian](irudiak/s11_sftp_zerbitzarian.png)
 *Fitxategia `sftpbiohealth:sftpbezeroak` jabearekin heldu da, eta `auth.log`-ek BezeroDMZ-ren (192.168.20.32) saioak erregistratzen ditu.*
@@ -297,7 +297,7 @@ Eta SSH arrunta ez dago baimenduta (shell-ik ez):
 ![SSH ukatuta](irudiak/c11_ssh_ukatuta.png)
 *`ssh` bidez sartzen saiatuta: "This service allows sftp connections only."*
 
-### 5.6 Erabiltzaile berriak
+### 4.6 Erabiltzaile berriak
 
 ```bash
 useradd -M -d /srv/sftp/BERRIA -s /usr/sbin/nologin -g sftpbezeroak BERRIA
@@ -309,7 +309,7 @@ Taldean sartzearekin nahikoa da: `Match Group` arauak automatikoki aplikatzen za
 
 ---
 
-## 6. Suebakia
+## 5. Suebakia
 
 Bi mailatan:
 
@@ -332,7 +332,7 @@ ufw enable
 
 ---
 
-## 7. Egiaztapenen laburpena
+## 6. Egiaztapenen laburpena
 
 | # | Proba | Emaitza | Argazkia |
 |---|---|---|---|
@@ -349,30 +349,7 @@ ufw enable
 
 ---
 
-## 8. Arazoen ebazpena
-
-| Arazoa | Kausa | Konponbidea |
-|---|---|---|
-| WordPress-ek `http://` loturak sortzen zituen HTTPS jarri ondoren | URLak datu-basean gordeta | `wp search-replace` (aurretik `mysqldump`) |
-| Abisua `https://www.biohealth.local` erabiliz | DMZko ziurtagiriak IPa bakarrik du SAN-en | `https://192.168.20.10` erabili (ikus Hobekuntzak) |
-| Izenak ez dira ebazten DC01 itzalita dagoenean | LANeko DNS nagusia Windows Server da | DMZko BIND 9 bigarren DNS gisa bezeroetan |
-| Web publikoak Google Fonts kargatzen zituen | Astra gaia | mu-plugin-ak `preconnect` loturak kentzen ditu |
-
----
-
-## 9. Hobekuntzak
-
-| Arloa | Proposamena |
-|---|---|
-| Ziurtagiria | SAN-ean `DNS:www.biohealth.local` gehitu eta WordPress izenarekin erabili |
-| Apache | `ServerTokens Prod`, `ServerSignature Off`, HSTS goiburua, TLS 1.2+ bakarrik |
-| SFTP | Gako publikoen bidezko autentifikazioa eta `fail2ban` |
-| DNS | DC01-ekin zona-transferentzia (bigarren mailako zerbitzaria) |
-| UFW | Webmin (10000) LANetik bakarrik onartu |
-
----
-
-## 10. Kodea
+## 7. Kodea
 
 [`kodea/`](kodea/) karpetan zerbitzaritik kopiatutako konfigurazio-fitxategiak:
 
