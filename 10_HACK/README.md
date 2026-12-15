@@ -22,7 +22,7 @@ sudo nmap -sn 192.168.50.0/24 komandoarekin, azpisarean piztuta zeuden ostalaria
 
 <img width="777" height="469" alt="image5" src="https://github.com/user-attachments/assets/7a6b479e-2315-454b-b84c-14a94862e148" />
 
-3. Portuen eta zerbitzuen analisia
+2. Portuen eta zerbitzuen analisia
 sudo nmap -sV -sC -O 192.168.50.20 komandoa exekutatuz, irekita zeuden portuak, zerbitzuen bertsio zehatzak eta sistema eragilea identifikatu dira.
 
 <img width="751" height="572" alt="image4" src="https://github.com/user-attachments/assets/90038aaa-e849-4120-97ec-86eb95fe0963" />
@@ -39,7 +39,7 @@ Metasploit Framework (msfconsole) erabiliz, exploit/unix/ftp/vsftpd_234_backdoor
 
 <img width="542" height="518" alt="image6" src="https://github.com/user-attachments/assets/1cce674d-1d5d-405a-aa7d-293a403f2d1f" />
 
-3. froga (Arrakastatsua) eta post-ustiapena: bindshell zuzena (1524 portua)
+2. froga (Arrakastatsua) eta post-ustiapena: bindshell zuzena (1524 portua)
 Nmap-ek 1524/tcp portuan shell bat irekita zegoela detektatu zuenez, nc 192.168.50.20 1524 komandoaren bidez zuzenean konektatu da, inolako pasahitzik gabe. Barrura sartuta (whoami eta id komandoekin root dela egiaztatuta), post-ustiapeneko ekintza gisa, sistemako erabiltzaileen pasahitz zifratuak gordetzen dituen fitxategia irakurri da (cat /etc/shadow | head -n 5).
 
 <img width="591" height="267" alt="image9" src="https://github.com/user-attachments/assets/1ab9c5e8-9de6-45b6-8a45-4834bfa6082c" />
