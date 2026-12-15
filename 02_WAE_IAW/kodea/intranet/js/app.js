@@ -8,6 +8,9 @@
  * Datuak POST bidez bidaltzean, JSON bezala enpaketatu eta 'param' izenarekin bidaltzen dira.
  */
 
+// jQuery-ren "$" atajoa ziurtatu (WordPress-eko jQuery kopiak noConflict() egiten du)
+var $ = window.jQuery;
+
 var API = "./php/api.php";
 
 // ---------------------------------------------------------------------------
