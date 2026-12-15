@@ -192,55 +192,6 @@ sudo -u www-data wp --path=/var/www/html search-replace \
 
 ---
 
-## 4. DNS zerbitzaria (BIND 9)
-
-`www-dmz`-ek `biohealth.local` zona kudeatzen du DMZrako (LANean DC01 da DNS nagusia).
-
-### 4.1 Instalazioa eta zonak
-
-```bash
-sudo apt install bind9 bind9utils dnsutils
-```
-
-| Fitxategia | Edukia |
-|---|---|
-| [`named.conf.local`](kodea/named.conf.local) | Bi zonen deklarazioa (`type master`) |
-| `db.biohealth.local` | Zona zuzena (izena → IP) — argazkian ikus daiteke |
-| [`db.192.168.20`](kodea/db.192.168.20) | Alderantzizko zona (IP → izena) |
-
-![DNS zonak](irudiak/s06_dns_zonak.png)
-*Hiru fitxategiak: zonen deklarazioa, zona zuzena eta alderantzizkoa.*
-
-| Erregistroa | Mota | Balioa | Zertarako |
-|---|---|---|---|
-| `@` | SOA / NS | `ns1.biohealth.local.` | Zonaren agintea |
-| `ns1` | A | 192.168.20.10 | DNS zerbitzaria |
-| `www` | A | 192.168.20.10 | Web publikoa |
-| `intranet` / `web` | A | 192.168.10.4 | Intraneta |
-| `pfsense` | A | 192.168.20.254 | Suebakia |
-| `10` | PTR | `www` / `ns1` | Alderantzizkoa |
-| `254` | PTR | `pfsense` | Alderantzizkoa |
-
-### 4.2 Egiaztapena
-
-```bash
-sudo named-checkconf
-sudo named-checkzone biohealth.local /etc/bind/db.biohealth.local
-sudo rndc reload
-```
-
-![DNS probak](irudiak/s07_dns_probak.png)
-*Sintaxia OK, bi zonak kargatuta (serial 2026121401) eta `dig` kontsultek erantzun zuzena.*
-
-Bezeroan ere:
-
-![DNS bezeroan](irudiak/c08_dns_bezeroan.png)
-*`nslookup` BezeroDMZ-tik: `www` → .20.10, `intranet` → .10.4, eta alderantzizkoa.*
-
-> ⚠️ Zona-fitxategia aldatzen den bakoitzean **serie-zenbakia handitu** behar da (`AAAAHHEEnn`).
-
----
-
 ## 5. SFTP zerbitzua + FileZilla
 
 ### 5.1 Zergatik SFTP eta ez FTP
