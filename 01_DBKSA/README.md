@@ -407,7 +407,7 @@ BEGIN
 END ;;
 DELIMITER ;
 ```
-
+![login procedure](irudiak/image24.png)
 Prozedurak **ez du pasahitza egiaztatzen**: hash-a itzultzen du, eta PHPk `password_verify()` egiten du. Horrela pasahitza ez da inoiz testu lauan bidaltzen datu-basera.
 
 ![`SHOW CREATE PROCEDURE sp_login`](irudiak/image33.png)
@@ -674,6 +674,8 @@ GRANT EXECUTE ON FUNCTION `biohealth_db`.`fn_iruzkin_kopurua` TO `rol_intranet_a
 
 ![`SHOW GRANTS FOR rol_intranet_app`](irudiak/image10.png)
 *`SHOW GRANTS FOR rol_intranet_app`*
+![](irudiak/image29.png)
+![](irudiak/image35.png)
 
 ### 10.5 Baimen-matrizea
 
@@ -699,6 +701,7 @@ function bh_get_db() {
     ]);
 }
 ```
+![Datu Basearen konexioa](irudiak/image18.png)
 
 | Ekintza intranetean | SQL deia |
 |---|---|
