@@ -212,13 +212,14 @@ case 'iruzkinaEzabatu':
     $zenbat = $stmt->rowCount();
     $stmt->closeCursor();
 
+    // rowCount()-ek triggerrak historikoa-n txertatutako lerroa ere zenbatzen du
     if ($zenbat > 0) {
-        erantzun("Success: $zenbat iruzkin ezabatu da.");
+        erantzun('Success: iruzkina ezabatu da.');
     }
     erantzun('fail: ez da iruzkinik aurkitu ID horrekin.');
 ```
 
-`rowCount()`-ek benetan lerroren bat ezabatu den egiaztatzen du, eta `msg`-ean emaitza bidaltzen zaio Javascript-i. `closeCursor()` beharrezkoa da `CALL` baten ondoren (prozedurek emaitza-multzo gehigarri bat itzultzen dute).
+`rowCount()`-ek benetan lerroren bat ezabatu den egiaztatzen du, eta `msg`-ean emaitza bidaltzen zaio Javascript-i. Kopurua ez da mezuan erakusten, ezabatze-triggerrak `historikoa` taulan egiten duen txertaketa ere zenbatzen baitu. `closeCursor()` beharrezkoa da `CALL` baten ondoren (prozedurek emaitza-multzo gehigarri bat itzultzen dute).
 
 ### 4.5 Erroreak
 
@@ -335,6 +336,7 @@ Osasun-enpresa denez, **urdina** (konfiantza) eta **berdea** (osasuna) erabiltze
 | Botoiak (`.bh-btn`) | Gradiente urdin-berdea; ezabatzekoak gorriak |
 | Taulak (`.bh-table`) | Goiburua urdinez, errenkada txandakatuak; alertak gorrixkaz |
 | Mezuak | Berdea (ondo) / gorria (errorea), 5 segundoan desagertzen dira |
+| Login-a | Pantailaren erdian (flexbox), saioa hasi aurretik |
 | Oina | Urdin iluna + *Kontraste handia* botoia (irisgarritasuna) |
 | Letra-tipoa | Sistemakoa (`Segoe UI`, Roboto…), ez da ezer deskargatzen |
 
@@ -680,9 +682,9 @@ Kopiak `wp-content/updraft/`-en gordetzen dira (`-db.gz`, `-plugins.zip`, `-them
 | Fitxategia | Zerbitzarian | Lerroak | Edukia |
 |---|---|---|---|
 | [`index.html`](kodea/index.html) | `/var/www/intranet/index.html` | 123 | Orriaren egitura: goiburua, menua, 4 ikuspegi, oina |
-| [`estilo.css`](kodea/estilo.css) | `/var/www/intranet/css/estilo.css` | 245 | Diseinu korporatiboa |
+| [`estilo.css`](kodea/estilo.css) | `/var/www/intranet/css/estilo.css` | 256 | Diseinu korporatiboa |
 | [`app.js`](kodea/app.js) | `/var/www/intranet/js/app.js` | 309 | Bezero aldeko logika (`$.ajax`) |
-| [`api.php`](kodea/api.php) | `/var/www/intranet/php/api.php` | 311 | API-a (MariaDB, MongoDB, LDAP) |
+| [`api.php`](kodea/api.php) | `/var/www/intranet/php/api.php` | 312 | API-a (MariaDB, MongoDB, LDAP) |
 
 > 🔒 Repositorioko `api.php`-n pasahitza `********` da; zerbitzarian benetakoa dago (`640 root:www-data`).
 
