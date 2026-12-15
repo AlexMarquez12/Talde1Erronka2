@@ -122,7 +122,18 @@ h2, h3, h4 { color: var(--bh-blue); }
     margin: 15px 0;
 }
 .bh-box h3 { margin-top: 0; }
-.bh-login { max-width: 420px; }
+.bh-login { width: 100%; max-width: 420px; }
+
+/* Login-a pantailaren erdian */
+#ikuspegiaLogin {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 62vh;
+}
+#ikuspegiaLogin .bh-izenburua { text-align: center; }
+#ikuspegiaLogin .bh-izenburua:after { margin-left: auto; margin-right: auto; }
 .bh-txartelak { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0 18px; }
 .bh-txartela h4 { margin: 0 0 6px; }
 .bh-oharra { color: var(--bh-muted); font-size: .9em; margin-bottom: 0; }
