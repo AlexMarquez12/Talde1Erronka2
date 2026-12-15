@@ -1,0 +1,14 @@
+$TTL    604800
+@       IN      SOA     ns1.biohealth.local. admin.biohealth.local. (
+                        2026121401      ; Serial
+                         604800         ; Refresh
+                          86400         ; Retry
+                        2419200         ; Expire
+                         604800 )       ; Negative Cache TTL
+;
+@       IN      NS      ns1.biohealth.local.
+ns1     IN      A       192.168.20.10
+web     IN      A       192.168.10.4
+www     IN      A       192.168.20.10
+pfsense IN      A       192.168.20.254
+intranet IN      A       192.168.10.4
