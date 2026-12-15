@@ -1,6 +1,5 @@
 # 03 · SZERI — Sareko zerbitzuak eta Internet
 
-> **Arduraduna:** Alex Marquez
 > **Zerbitzaria:** `www-dmz` (Web_DMZ · Ubuntu 20.04 · `192.168.20.10`)
 > **Bezeroa:** BezeroDMZ (Windows 11 · DMZ sarea)
 
@@ -8,11 +7,11 @@
 
 | Zerbitzua | Softwarea | Ataka | Egoera |
 |---|---|---|---|
-| 🌐 Web publikoa | Apache 2.4 + WordPress (Astra) | 80 → **443** | ✅ HTTPS, ziurtagiri baliozkoa |
-| 🔐 Ziurtagiriak | CA-pfsense (pfSense) | — | ✅ Bezeroetan konfiantzazkoa |
-| 📒 DNS | BIND 9 | 53 | ✅ Zona zuzena + alderantzizkoa |
-| 📁 SFTP | OpenSSH (`internal-sftp`, chroot) | 22 | ✅ FileZilla-rekin probatua |
-| 🧱 Suebakia | UFW + pfSense | — | ✅ DMZ → LAN blokeatuta |
+|  Web publikoa | Apache 2.4 + WordPress (Astra) | 80 → **443** | ✅ HTTPS, ziurtagiri baliozkoa |
+|  Ziurtagiriak | CA-pfsense (pfSense) | — | ✅ Bezeroetan konfiantzazkoa |
+|  DNS | BIND 9 | 53 | ✅ Zona zuzena + alderantzizkoa |
+|  SFTP | OpenSSH (`internal-sftp`, chroot) | 22 | ✅ FileZilla-rekin probatua |
+|  Suebakia | UFW + pfSense | — | ✅ DMZ → LAN blokeatuta |
 
 ---
 
