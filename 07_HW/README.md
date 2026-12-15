@@ -55,9 +55,11 @@ Enpresako segurtasun-kopiak, software-gidak eta ekipoen berreskuratze-irudiak bi
   2. Fitxategi-sistema sortu da (`sudo mkfs.ext4 /dev/md0`) eta `/mnt/nas_raid5` direktorioan muntatu da modu iraunkorrean (`/etc/fstab` fitxategian UUID bidez konfiguratuta).
   3. Samba zerbitzaria konfiguratu da (`/etc/samba/smb.conf`), `/mnt/nas_raid5` karpeta sare lokalean (`Pertsonala1`, `192.168.10.0/24`) `NAS_SegurtasunKopiak` izenarekin partekatzeko, enpresako ekipoek berreskuratze-irudiak zuzenean bertan gorde ditzaten.
 
-> **[TXERTATU PANTAILA-ARGAZKIA 1:** `cat /proc/mdstat` eta `df -h /mnt/nas_raid5` Ubuntu zerbitzarian, RAID 5 aktibo eta muntatuta dagoela erakusten]
+<img width="715" height="562" alt="hardware" src="https://github.com/user-attachments/assets/dc6e1eca-0d5d-42ea-8276-c13b1aee7adc" />
 
-> **[TXERTATU PANTAILA-ARGAZKIA 2:** Windows 11 bezeroatik `\\192.168.10.178\NAS_SegurtasunKopiak` partekatutako karpetara sarbidea]
+
+<img width="780" height="382" alt="hardware2" src="https://github.com/user-attachments/assets/2c2d4e8f-1c38-4913-a1ff-d4921cdfac05" />
+
 
 ## 3. Oinarrizko Softwarea Berreskuratzeko Irudiak (IE3)
 
@@ -70,7 +72,8 @@ Ekipo bat matxuratzen denean edo sistema eragilea hondatzen denean zerbitzua aha
   1. Ekipo bat leheneratzeko, abiarazte-sekuentzia (*Boot Order* BIOS/UEFI-n) aldatzen da saretik (PXE) edo berreskuratze-euskarritik (USB / Clonezilla ISO) abiarazteko.
   2. Sareko `\\192.168.10.178\NAS_SegurtasunKopiak` biltegia muntatzen da eta gordetako irudia disko lokalean leheneratzen da, ekipoa minutu gutxitan produkzioan utziz.
 
-> **[TXERTATU PANTAILA-ARGAZKIA 3:** `ls -lh /mnt/nas_raid5` edo Windows esploratzailea, berreskuratze-irudiak RAID 5ean gordeta daudela erakusten]
+<img width="652" height="221" alt="hardware3" src="https://github.com/user-attachments/assets/99e51deb-ca49-48a5-b72f-4dfda5705bc9" />
+
 
 ## 4. Hardware eta Software Inbentario Automatizatua — GLPI (IE4h / IE3i)
 
@@ -82,4 +85,6 @@ Enpresako ekipo guztien osagaiak (prozesadorea, memoria, diskoak, sare-txartelak
   * Windows 11 bezero-ekipoan (`192.168.10.76`) `GLPI-Agent` instalatu da `http://192.168.10.178/front/inventory.php` helbidera bideratuta.
 * **Egiaztapena:** Agenteek inbentarioa bidali ondoren, GLPIko **Aktiboak → Ordenagailuak** atalean bi ekipoen hardware-ezaugarri zehatzak eta instalatutako programen zerrenda automatikoki erregistratuta geratu dira.
 
-> **[TXERTATU PANTAILA-ARGAZKIA 4:** GLPI web-interfazea (*Activos -> Ordenadores*), Ubuntu zerbitzaria eta Windows 11 bezeroa inbentariatuta erakusten]
+<img width="1162" height="777" alt="image" src="https://github.com/user-attachments/assets/4e934c25-b883-411c-be5d-a0927ac7514d" />
+
+<img width="848" height="428" alt="image (1)" src="https://github.com/user-attachments/assets/e51fd9e2-126c-4fba-9f8e-82628f654caf" />
