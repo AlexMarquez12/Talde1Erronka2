@@ -205,7 +205,7 @@ sudo apt install bind9 bind9utils dnsutils
 | Fitxategia | Edukia |
 |---|---|
 | [`named.conf.local`](kodea/named.conf.local) | Bi zonen deklarazioa (`type master`) |
-| [`db.biohealth.local`](kodea/db.biohealth.local) | Zona zuzena (izena → IP) |
+| `db.biohealth.local` | Zona zuzena (izena → IP) — argazkian ikus daiteke |
 | [`db.192.168.20`](kodea/db.192.168.20) | Alderantzizko zona (IP → izena) |
 
 ![DNS zonak](irudiak/s06_dns_zonak.png)
@@ -430,7 +430,6 @@ ufw enable
 | [`dmz-000-default.conf`](kodea/dmz-000-default.conf) | `/etc/apache2/sites-available/000-default.conf` | [3.2](#32-ostalari-birtualak) |
 | [`dmz-default-ssl.conf`](kodea/dmz-default-ssl.conf) | `/etc/apache2/sites-available/default-ssl.conf` | [3.2](#32-ostalari-birtualak) |
 | [`named.conf.local`](kodea/named.conf.local) | `/etc/bind/named.conf.local` | [4.1](#41-instalazioa-eta-zonak) |
-| [`db.biohealth.local`](kodea/db.biohealth.local) | `/etc/bind/db.biohealth.local` | [4.1](#41-instalazioa-eta-zonak) |
 | [`db.192.168.20`](kodea/db.192.168.20) | `/etc/bind/db.192.168.20` | [4.1](#41-instalazioa-eta-zonak) |
 | [`sshd_sftp.conf`](kodea/sshd_sftp.conf) | `/etc/ssh/sshd_config` (zatia) | [5.3](#53-openssh-konfigurazioa) |
 
