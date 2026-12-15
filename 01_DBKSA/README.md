@@ -121,6 +121,9 @@ ss -tlnp | grep 3306
 # LISTEN 0 80  0.0.0.0:3306  0.0.0.0:*  users:(("mysqld",pid=879,fd=19))
 ```
 
+![MariaDB 3306 atakan entzuten, `bind-address = 0.0.0.0`](irudiak/image27.png)
+*MariaDB 3306 atakan entzuten, `bind-address = 0.0.0.0`*
+
 ### 3.3 MongoDB: `/etc/mongod.conf`
 
 ```yaml
@@ -144,6 +147,9 @@ ss -tlnp | grep 27017
 ```
 
 > `bindIp: 0.0.0.0` beharrezkoa da Python scriptak (WireGuard bidez) eta intranetak konektatu ahal izateko. Ikus 15. atala segurtasun-hobekuntzetarako.
+
+![`mongod` zerbitzua martxan, 27017 ataka eta `bindIp`](irudiak/image2.png)
+*`mongod` zerbitzua martxan, 27017 ataka eta `bindIp`*
 
 ## 4. Datu-baseak
 
@@ -202,6 +208,9 @@ INSERT INTO erabiltzaileak (username, password_hash, rol)
 VALUES ('admin', '$2y$10$...', 'admin');
 ```
 
+![`DESCRIBE erabiltzaileak`](irudiak/image11.png)
+*`DESCRIBE erabiltzaileak`*
+
 ### 5.2 `iruzkinak` — langileen iruzkinak
 
 ```sql
@@ -217,6 +226,9 @@ CREATE TABLE `iruzkinak` (
 - `erabiltzailea`: iruzkina idatzi duenaren izena (intranetaren saioko `$_SESSION['bh_user']`).
 - `data`: automatikoki betetzen da (`current_timestamp()`).
 
+![`DESCRIBE iruzkinak`](irudiak/image20.png)
+*`DESCRIBE iruzkinak`*
+
 ### 5.3 `sentsore_datuak` — irakurketa erlazionalak
 
 ```sql
@@ -230,6 +242,9 @@ CREATE TABLE `sentsore_datuak` (
 ```
 
 `DECIMAL(5,2)` mota erabiltzen da (adib. `24.50`), `FLOAT`-ek dituen biribiltze-akatsak saihesteko.
+
+![`DESCRIBE sentsore_datuak`](irudiak/image16.png)
+*`DESCRIBE sentsore_datuak`*
 
 ### 5.4 `historikoa` — auditoria
 
@@ -254,6 +269,9 @@ CREATE TABLE `historikoa` (
 | `data` | Noiz gertatu zen |
 
 Taula hau **triggerrek bakarrik** betetzen dute (9. atala); aplikazioak ezin du bertan idatzi.
+
+![`DESCRIBE historikoa`](irudiak/image25.png)
+*`DESCRIBE historikoa`*
 
 ## 6. Ikuspegiak (VIEW)
 
@@ -285,6 +303,9 @@ CREATE ALGORITHM=UNDEFINED SQL SECURITY DEFINER VIEW `v_iruzkinak` AS
 
 Intranetaren iruzkin-taula ikuspegi honetatik betetzen da.
 
+![`SELECT * FROM v_iruzkinak`](irudiak/image14.png)
+*`SELECT * FROM v_iruzkinak`*
+
 ### 6.3 `v_sentsore_datuak`
 
 ```sql
@@ -313,6 +334,9 @@ CREATE ALGORITHM=UNDEFINED SQL SECURITY DEFINER VIEW `v_historikoa` AS
 
 `rol_auditorea` rolak ikuspegi hau irakur dezake, baina ez `historikoa` taula (ikus 13.2 proba).
 
+![Lau ikuspegien definizioa (`information_schema.VIEWS`)](irudiak/image31.png)
+*Lau ikuspegien definizioa (`information_schema.VIEWS`)*
+
 ## 7. Funtzioak (FUNCTION)
 
 Funtzioek **balio bakar bat** itzultzen dute eta `SELECT` baten barruan erabil daitezke.
@@ -339,6 +363,9 @@ DELIMITER ;
 SELECT fn_iruzkin_kopurua('admin');   -- 2
 ```
 
+![`SHOW CREATE FUNCTION fn_iruzkin_kopurua`](irudiak/image9.png)
+*`SHOW CREATE FUNCTION fn_iruzkin_kopurua`*
+
 ### 7.2 `fn_batezbesteko_tenperatura()` — batez besteko tenperatura
 
 ```sql
@@ -358,6 +385,9 @@ DELIMITER ;
 ```sql
 SELECT fn_batezbesteko_tenperatura();   -- 0.00 (taula hutsik: irakurketak MongoDBn daude)
 ```
+
+![`SHOW CREATE FUNCTION fn_batezbesteko_tenperatura`](irudiak/image4.png)
+*`SHOW CREATE FUNCTION fn_batezbesteko_tenperatura`*
 
 ## 8. Prozedurak (PROCEDURE)
 
@@ -380,6 +410,9 @@ DELIMITER ;
 
 Prozedurak **ez du pasahitza egiaztatzen**: hash-a itzultzen du, eta PHPk `password_verify()` egiten du. Horrela pasahitza ez da inoiz testu lauan bidaltzen datu-basera.
 
+![`SHOW CREATE PROCEDURE sp_login`](irudiak/image33.png)
+*`SHOW CREATE PROCEDURE sp_login`*
+
 ### 8.2 `sp_gehitu_iruzkina` — iruzkina txertatu
 
 ```sql
@@ -390,6 +423,12 @@ BEGIN
 END ;;
 DELIMITER ;
 ```
+
+![`SHOW CREATE PROCEDURE sp_gehitu_iruzkina`](irudiak/image13.png)
+*`SHOW CREATE PROCEDURE sp_gehitu_iruzkina`*
+
+![`CALL sp_gehitu_iruzkina(...)` proba](irudiak/image15.png)
+*`CALL sp_gehitu_iruzkina(...)` proba*
 
 ### 8.3 `sp_ezabatu_iruzkina` — iruzkina ezabatu
 
@@ -404,6 +443,12 @@ DELIMITER ;
 
 Ezabaketak `tr_iruzkinak_delete` triggerra abiarazten du (9. atala).
 
+![`SHOW CREATE PROCEDURE sp_ezabatu_iruzkina`](irudiak/image26.png)
+*`SHOW CREATE PROCEDURE sp_ezabatu_iruzkina`*
+
+![`CALL sp_ezabatu_iruzkina(1)` proba](irudiak/image19.png)
+*`CALL sp_ezabatu_iruzkina(1)` proba*
+
 ### 8.4 `sp_lortu_iruzkinak` — iruzkinak zerrendatu
 
 ```sql
@@ -414,6 +459,12 @@ BEGIN
 END ;;
 DELIMITER ;
 ```
+
+![`SHOW CREATE PROCEDURE sp_lortu_iruzkinak`](irudiak/image3.png)
+*`SHOW CREATE PROCEDURE sp_lortu_iruzkinak`*
+
+![`CALL sp_lortu_iruzkinak()` proba](irudiak/image36.png)
+*`CALL sp_lortu_iruzkinak()` proba*
 
 ### 8.5 `sp_gorde_sentsorea` — irakurketa gorde
 
@@ -426,6 +477,9 @@ END ;;
 DELIMITER ;
 ```
 
+![`SHOW CREATE PROCEDURE sp_gorde_sentsorea`](irudiak/image22.png)
+*`SHOW CREATE PROCEDURE sp_gorde_sentsorea`*
+
 ### 8.6 `sp_lortu_sentsorea` — azken 20 irakurketak
 
 ```sql
@@ -436,6 +490,9 @@ BEGIN
 END ;;
 DELIMITER ;
 ```
+
+![`SHOW CREATE PROCEDURE sp_lortu_sentsorea`](irudiak/image28.png)
+*`SHOW CREATE PROCEDURE sp_lortu_sentsorea`*
 
 ### 8.7 Laburpena
 
@@ -464,6 +521,9 @@ END;;
 DELIMITER ;
 ```
 
+![`SHOW CREATE TRIGGER tr_iruzkinak_update`](irudiak/image34.png)
+*`SHOW CREATE TRIGGER tr_iruzkinak_update`*
+
 ### 9.2 `tr_iruzkinak_delete`
 
 ```sql
@@ -475,6 +535,9 @@ FOR EACH ROW BEGIN
 END;;
 DELIMITER ;
 ```
+
+![`SHOW CREATE TRIGGER tr_iruzkinak_delete`](irudiak/image5.png)
+*`SHOW CREATE TRIGGER tr_iruzkinak_delete`*
 
 ### 9.3 Funtzionamendua
 
@@ -609,6 +672,9 @@ GRANT EXECUTE ON FUNCTION `biohealth_db`.`fn_batezbesteko_tenperatura` TO `rol_i
 GRANT EXECUTE ON FUNCTION `biohealth_db`.`fn_iruzkin_kopurua` TO `rol_intranet_app`
 ```
 
+![`SHOW GRANTS FOR rol_intranet_app`](irudiak/image10.png)
+*`SHOW GRANTS FOR rol_intranet_app`*
+
 ### 10.5 Baimen-matrizea
 
 | | Taulak | Ikuspegiak | Prozedurak | Funtzioak | Beste DBak | Host-a |
@@ -664,6 +730,9 @@ $kop = $stmt_kop->fetchColumn();
 
 Plugin osoaren azalpena: [WAE](../02_WAE_IAW/).
 
+![`intra_user` intranet zerbitzaritik (192.168.10.4) konektatuta](irudiak/image6.png)
+*`intra_user` intranet zerbitzaritik (192.168.10.4) konektatuta*
+
 ## 12. MongoDB: sentsoreen datuak
 
 ### 12.1 Zergatik MongoDB
@@ -688,6 +757,15 @@ MongoDB · 192.168.10.3:27017 · biohealth_nosql.lecturas_sensores
    ▼
 Intraneta · [bh_sentsorea] shortcode-a
 ```
+
+![WireGuard tunela (PC fisikoa → IsardVDI)](irudiak/image23.png)
+*WireGuard tunela (PC fisikoa → IsardVDI)*
+
+![Python scripta (1/2): konexioa eta patroia](irudiak/image17.png)
+*Python scripta (1/2): konexioa eta patroia*
+
+![Python scripta (2/2): irakurketa eta `insert_one`](irudiak/image8.png)
+*Python scripta (2/2): irakurketa eta `insert_one`*
 
 ### 12.3 Dokumentuaren egitura
 
@@ -724,6 +802,9 @@ $ mongosh --quiet --eval "…countDocuments()…"
 biohealth_nosql.lecturas_sensores: 223
 ```
 
+![`db.lecturas_sensores.findOne()`](irudiak/image32.png)
+*`db.lecturas_sensores.findOne()`*
+
 ### 12.4 Intranetak egiten dituen kontsultak
 
 Eguneko batez bestekoa (agregazioa):
@@ -748,6 +829,12 @@ db.lecturas_sensores.find().sort({ fecha: -1 }).limit(10)
 ```
 
 PHPko inplementazioa: [WAE · 7. atala](../02_WAE_IAW/#7-sentsoreen-panela-mongodb).
+
+![`[bh_sentsorea]` shortcode-aren kodea (PHP)](irudiak/image7.png)
+*`[bh_sentsorea]` shortcode-aren kodea (PHP)*
+
+![Emaitza intranetean: sentsoreen panela](irudiak/image30.png)
+*Emaitza intranetean: sentsoreen panela*
 
 ## 13. Egiaztapenak eta probak
 
@@ -780,6 +867,9 @@ tr_iruzkinak_update   AFTER   UPDATE   iruzkinak
 tr_iruzkinak_delete   AFTER   DELETE   iruzkinak
 ```
 
+![`SHOW FULL TABLES`](irudiak/image21.png)
+*`SHOW FULL TABLES`*
+
 ### 13.2 Rolen murrizketa (intranet zerbitzaritik, 192.168.10.4)
 
 ```text
@@ -802,6 +892,9 @@ $ mysql -h 192.168.10.3 -u dba_bio -p -e "SELECT COUNT(*) AS historikoa FROM bio
 ```
 
 ✅ Auditoreak ikuspegia irakur dezake, baina ez taula. ✅ DBAk dena irakur dezake.
+
+![`intra_user`-ek ezin du taula irakurri (ERROR 1142), baina prozedura exekuta dezake](irudiak/image12.png)
+*`intra_user`-ek ezin du taula irakurri (ERROR 1142), baina prozedura exekuta dezake*
 
 ### 13.3 Muturretik muturrerako proba (intranetetik)
 
