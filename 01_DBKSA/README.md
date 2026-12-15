@@ -1,6 +1,6 @@
 # 01 · DBKSA — Datu-baseen kudeaketa-sistemak
 
-**Arduraduna:** Alex Marquez · **Zerbitzaria:** `db01` (UbuntuServerErronka) · **IPa:** 192.168.10.3
+ · **Zerbitzaria:** `db01` (UbuntuServerErronka) · **IPa:** 192.168.10.3
 
 | Osagaia | Bertsioa |
 |---|---|
