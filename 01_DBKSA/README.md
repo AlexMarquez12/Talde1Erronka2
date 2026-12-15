@@ -1,6 +1,12 @@
 # 01 · DBKSA — Datu-baseen kudeaketa-sistemak
 
-**Arduraduna:** Alex Marquez · **Zerbitzaria:** `db01` (192.168.10.3) · Ubuntu Server 20.04 · MariaDB 10.3.39 · MongoDB
+**Arduraduna:** Alex Marquez · **Zerbitzaria:** `db01` (UbuntuServerErronka) · **IPa:** 192.168.10.3
+
+| Osagaia | Bertsioa |
+|---|---|
+| Sistema eragilea | Ubuntu Server 20.04.6 LTS |
+| MariaDB | 10.3.39 (`mysql Ver 15.1 Distrib 10.3.39-MariaDB`) |
+| MongoDB | 7.0.48 |
 
 [⬅ Hasierara itzuli](../)
 
@@ -8,163 +14,476 @@
 
 ## Aurkibidea
 
-1. [Sarrera eta arkitektura](#1-sarrera-eta-arkitektura)
-2. [Zerbitzarirako sarbidea](#2-zerbitzarirako-sarbidea)
-3. [Datu-basearen egitura (biohealth_db)](#3-datu-basearen-egitura-biohealth_db)
-4. [Erabiltzaileak, rolak eta baimenak](#4-erabiltzaileak-rolak-eta-baimenak)
-5. [Ikuspegi pertsonalizatuak](#5-ikuspegi-pertsonalizatuak)
-6. [Funtzioak](#6-funtzioak)
-7. [Prozedurak](#7-prozedurak)
-8. [Triggerrak eta auditoria](#8-triggerrak-eta-auditoria)
-9. [MongoDB eta sentsoreak](#9-mongodb-eta-sentsoreak)
-10. [Egiaztapenak](#10-egiaztapenak)
-11. [Hobekuntzak eta ondorioak](#11-hobekuntzak-eta-ondorioak)
+1. [Sarrera eta helburuak](#1-sarrera-eta-helburuak)
+2. [Arkitektura](#2-arkitektura)
+3. [Zerbitzariaren konfigurazioa](#3-zerbitzariaren-konfigurazioa)
+4. [Datu-baseak](#4-datu-baseak)
+5. [biohealth_db: taulak](#5-biohealth_db-taulak)
+6. [Ikuspegiak (VIEW)](#6-ikuspegiak-view)
+7. [Funtzioak (FUNCTION)](#7-funtzioak-function)
+8. [Prozedurak (PROCEDURE)](#8-prozedurak-procedure)
+9. [Triggerrak eta auditoria](#9-triggerrak-eta-auditoria)
+10. [Erabiltzaileak, rolak eta baimenak](#10-erabiltzaileak-rolak-eta-baimenak)
+11. [Aplikazioarekiko integrazioa](#11-aplikazioarekiko-integrazioa)
+12. [MongoDB: sentsoreen datuak](#12-mongodb-sentsoreen-datuak)
+13. [Egiaztapenak eta probak](#13-egiaztapenak-eta-probak)
+14. [Mantentze-lanak](#14-mantentze-lanak)
+15. [Hobekuntzak eta ondorioak](#15-hobekuntzak-eta-ondorioak)
+16. [Eranskina: SQL script osoa](#16-eranskina-sql-script-osoa)
 
 ---
 
-## 1. Sarrera eta arkitektura
+## 1. Sarrera eta helburuak
 
-BioHealth-en datu-baseak zerbitzari dedikatu batean daude (`db01`, 192.168.10.3). Bertan bi motor daude:
+BioHealth-en datu guztiak zerbitzari dedikatu batean zentralizatzen dira (`db01`). Helburuak hauek dira:
 
-| Motorra | Datu-basea | Erabilera |
-|---|---|---|
-| MariaDB 10.3.39 | `biohealth_db` | Intranetaren datuak: langileak, iruzkinak, auditoria |
-| MariaDB 10.3.39 | `wordpress`, `glpi`, `pazienteak`, `telekontsultak_db` | Intranetaren WordPress-a, GLPI eta beste zerbitzuak |
-| MongoDB | `biohealth_nosql` | CPDko ingurumen-sentsoreen irakurketak (denbora errealean) |
+- **Datuen zentralizazioa:** intranetak, WordPress-ek eta GLPIk datu-zerbitzari bera erabiltzen dute.
+- **Segurtasuna diseinutik:** web aplikazioak **ez du inoiz taula batera zuzenean idazten**. Dena **prozedura gordeen**, **funtzioen** eta **ikuspegien** bidez egiten da.
+- **Pribilegio minimoa:** erabiltzaile bakoitzak bere lanerako behar dituen baimenak bakarrik ditu, **rolen** bidez emanda.
+- **Trazabilitatea:** iruzkinen aldaketak eta ezabaketak automatikoki erregistratzen dira **triggerren** bidez.
+- **Datu motaren araberako motorra:** datu erlazionalak MariaDBn, eta sentsoreen datu-jario malgua MongoDBn.
 
-Diseinuaren oinarria **pribilegio minimoaren printzipioa** eta **kapsulatzea** da:
-
-- Web aplikazioak (192.168.10.4) **ez du sarbide zuzenik oinarrizko tauletara**.
-- Aplikaziotik egiten den guztia **prozedura gordeen** (`CALL sp_...`), **funtzioen** eta **ikuspegien** bidez egiten da.
-- Aldaketa eta ezabaketa kritikoak **triggerren** bidez erregistratzen dira automatikoki `historikoa` taulan.
-
-## 2. Zerbitzarirako sarbidea
-
-MariaDB sare lokalean entzuten du, baina kanpotik ezin da sartu:
+## 2. Arkitektura
 
 ```text
-$ ss -tlnp | grep -E '3306|27017'
-LISTEN 0 80    0.0.0.0:3306   0.0.0.0:*  users:(("mysqld",...))
-LISTEN 0 4096  0.0.0.0:27017  0.0.0.0:*  users:(("mongod",...))
+                     ┌──────────────────────────────────────────┐
+                     │          db01 · 192.168.10.3             │
+                     │                                          │
+ intranet (10.4) ───►│  MariaDB :3306                            │
+  intra_user         │   ├─ biohealth_db   (intraneta)          │
+  admin_bio          │   ├─ wordpress      (WordPress)          │
+  auditor_bio        │   ├─ glpi           (GLPI)               │
+  dba_bio            │   ├─ pazienteak, telekontsultak_db       │
+                     │                                          │
+ PC + Arduino ──────►│  MongoDB :27017                           │
+  (WireGuard)        │   └─ biohealth_nosql.lecturas_sensores   │
+ intranet (10.4) ───►│                                          │
+                     └──────────────────────────────────────────┘
 ```
 
-- `/etc/mysql/mariadb.conf.d/50-server.cnf` → `bind-address = 0.0.0.0` (LAN interfazean entzuteko).
-- **Perimetroa:** `fw01` (pfSense) suebakiak 3306 eta 27017 atakak blokeatzen ditu kanpotik eta DMZtik; LANeko trafikoa bakarrik onartzen da.
-- **Host bidezko murrizketa:** erabiltzaile batek ere ez du `%` komodina; guztiak `192.168.10.4` edo `192.168.10.%` jatorrira lotuta daude (ikus 4. atala).
+| Bezeroa | Motorra | Erabiltzailea | Zertarako |
+|---|---|---|---|
+| Intranetaren plugina (PHP/PDO) | MariaDB | `intra_user` | Login, iruzkinak (prozedurak + ikuspegiak) |
+| WordPress / babeskopiak | MariaDB | `admin_bio` | `wordpress` datu-basea, `mysqldump` |
+| GLPI | MariaDB | (GLPIren erabiltzailea) | `glpi` datu-basea |
+| Auditorea | MariaDB | `auditor_bio` | Ikuspegiak irakurri bakarrik |
+| DBA | MariaDB | `dba_bio` | `biohealth_db`-ren administrazioa |
+| Python scripta (sentsoreak) | MongoDB | — | Irakurketak txertatu |
+| Intranetaren plugina | MongoDB | — | Irakurketak eta batez bestekoak kontsultatu |
 
-## 3. Datu-basearen egitura (biohealth_db)
+## 3. Zerbitzariaren konfigurazioa
 
-| Taula | Helburua | Eremu nagusiak |
+### 3.1 Instalazioa
+
+```bash
+sudo apt update
+sudo apt install mariadb-server mariadb-client
+sudo mysql_secure_installation          # root pasahitza, anonimoak kendu, test DB kendu
+sudo systemctl enable --now mariadb
+```
+
+### 3.2 MariaDB: `/etc/mysql/mariadb.conf.d/50-server.cnf`
+
+Sare lokaletik konexioak onartzeko, `bind-address` aldatu da eta karaktere-multzoa `utf8mb4` da (euskarazko eta gaztelaniazko karaktere guztiak eta emojiak gordetzeko).
+
+```ini
+[server]
+[mysqld]
+user                    = mysql
+pid-file                = /run/mysqld/mysqld.pid
+socket                  = /run/mysqld/mysqld.sock
+basedir                 = /usr
+datadir                 = /var/lib/mysql
+tmpdir                  = /tmp
+lc-messages-dir         = /usr/share/mysql
+bind-address            = 0.0.0.0
+query_cache_size        = 16M
+log_error = /var/log/mysql/error.log
+expire_logs_days        = 10
+character-set-server  = utf8mb4
+collation-server      = utf8mb4_general_ci
+[embedded]
+[mariadb]
+[mariadb-10.3]
+```
+
+| Parametroa | Balioa | Zergatik |
 |---|---|---|
-| `erabiltzaileak` | Intranetaren tokiko erabiltzaileak (LDAParen ordezko sistema) | `id`, `username` (UNIQUE), `password_hash`, `rol` |
-| `iruzkinak` | Langileen iruzkinak intranetean | `id`, `erabiltzailea`, `mezua`, `data` |
-| `sentsore_datuak` | Sentsoreen irakurketa erlazionalak (aukerakoa) | `id`, `tenperatura`, `hezetasuna`, `data` |
-| `historikoa` | Auditoria: iruzkinen aldaketak eta ezabaketak | `id`, `taula`, `ekintza`, `erregistro_id`, `datu_zaharrak`, `data` |
+| `bind-address` | `0.0.0.0` | Intranetak (10.4) konektatu ahal izateko. Sarbidea erabiltzaileen host-aren bidez mugatzen da (10. atala) |
+| `character-set-server` | `utf8mb4` | Unicode osoa |
+| `log_error` | `/var/log/mysql/error.log` | Erroreen erregistroa |
+| `expire_logs_days` | `10` | Log zaharrak automatikoki ezabatu |
+| `query_cache_size` | `16M` | Kontsulta errepikatuen cachea |
 
-- Pasahitzak **ez dira inoiz testu lauan gordetzen**: `password_hash` eremuan PHPren `password_hash()` (bcrypt) emaitza gordetzen da, eta login-ean `password_verify()` erabiltzen da.
-- `data` eremuek `DEFAULT current_timestamp()` dute.
+```bash
+sudo systemctl restart mariadb
+ss -tlnp | grep 3306
+# LISTEN 0 80  0.0.0.0:3306  0.0.0.0:*  users:(("mysqld",pid=879,fd=19))
+```
 
-## 4. Erabiltzaileak, rolak eta baimenak
+### 3.3 MongoDB: `/etc/mongod.conf`
 
-### 4.1 Rolak (taldeak)
+```yaml
+storage:
+  dbPath: /var/lib/mongodb
+systemLog:
+  destination: file
+  logAppend: true
+  path: /var/log/mongodb/mongod.log
+net:
+  port: 27017
+  bindIp: 0.0.0.0
+processManagement:
+  timeZoneInfo: /usr/share/zoneinfo
+```
 
-Hiru rol sortu dira, bakoitza funtzio batekin:
+```bash
+sudo systemctl enable --now mongod
+ss -tlnp | grep 27017
+# LISTEN 0 4096 0.0.0.0:27017 0.0.0.0:*  users:(("mongod",pid=726,fd=14))
+```
 
-| Rola | Baimenak | Nork erabiltzen du |
-|---|---|---|
-| `rol_intranet_app` | `EXECUTE` 6 prozedura eta 2 funtzioetan + `SELECT` 3 ikuspegitan (`v_iruzkinak`, `v_erabiltzaileak`, `v_sentsore_datuak`) | Intranetaren PHP aplikazioa |
-| `rol_auditorea` | `SELECT` 4 ikuspegietan bakarrik (`v_historikoa` barne) | Auditoria / kontsulta-lanak (irakurtzeko soilik) |
-| `rol_dba` | `ALL PRIVILEGES ON biohealth_db.*` | Datu-basearen administratzailea |
+> `bindIp: 0.0.0.0` beharrezkoa da Python scriptak (WireGuard bidez) eta intranetak konektatu ahal izateko. Ikus 15. atala segurtasun-hobekuntzetarako.
+
+## 4. Datu-baseak
+
+```text
+MariaDB [(none)]> SHOW DATABASES;
+biohealth_db        ← intranetaren datu-base nagusia (dokumentu honen gaia)
+glpi                ← GLPI laguntza-zerbitzua
+information_schema
+mysql
+pazienteak
+performance_schema
+telekontsultak_db
+wordpress           ← intranetaren WordPress-a (192.168.10.4)
+```
 
 ```sql
-CREATE ROLE IF NOT EXISTS rol_auditorea;
-GRANT SELECT ON biohealth_db.v_historikoa      TO rol_auditorea;
-GRANT SELECT ON biohealth_db.v_iruzkinak       TO rol_auditorea;
-GRANT SELECT ON biohealth_db.v_erabiltzaileak  TO rol_auditorea;
-GRANT SELECT ON biohealth_db.v_sentsore_datuak TO rol_auditorea;
-
-CREATE ROLE IF NOT EXISTS rol_dba;
-GRANT ALL PRIVILEGES ON biohealth_db.* TO rol_dba;
+CREATE DATABASE biohealth_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE biohealth_db;
 ```
 
-### 4.2 Erabiltzaileak
+## 5. biohealth_db: taulak
 
-| Erabiltzailea | Host-a | Rol lehenetsia | Erabilera |
-|---|---|---|---|
-| `intra_user` | `192.168.10.4` | `rol_intranet_app` | Intranetaren konexioa (PHP / PDO) |
-| `auditor_bio` | `192.168.10.%` | `rol_auditorea` | Auditorea: ikuspegiak irakurri bakarrik |
-| `dba_bio` | `192.168.10.%` | `rol_dba` | `biohealth_db`-ren administrazioa |
-| `admin_bio` | `192.168.10.%` | — | WordPress-en datu-basea eta babeskopiak (`mysqldump`) |
+Lau taula daude. Guztiak **InnoDB** motorrarekin (transakzioak eta osotasun-murrizketak) eta `utf8mb4_unicode_ci` kolazioarekin.
+
+### 5.1 `erabiltzaileak` — tokiko erabiltzaileak
+
+LDAP (Active Directory) erabilgarri ez dagoenean intranetera sartzeko erabiltzen den ordezko erabiltzaile-taula.
 
 ```sql
-CREATE USER 'auditor_bio'@'192.168.10.%' IDENTIFIED BY '********';
-GRANT rol_auditorea TO 'auditor_bio'@'192.168.10.%';
-SET DEFAULT ROLE rol_auditorea FOR 'auditor_bio'@'192.168.10.%';
-
-CREATE USER 'dba_bio'@'192.168.10.%' IDENTIFIED BY '********';
-GRANT rol_dba TO 'dba_bio'@'192.168.10.%';
-SET DEFAULT ROLE rol_dba FOR 'dba_bio'@'192.168.10.%';
+CREATE TABLE `erabiltzaileak` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `username` varchar(50) NOT NULL,
+  `password_hash` varchar(255) NOT NULL,
+  `rol` varchar(20) DEFAULT 'langilea',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `username` (`username`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 ```
 
-> 🔒 Pasahitzak ez dira dokumentazio publiko honetan argitaratzen.
-
-`SET DEFAULT ROLE` erabiltzen denez, erabiltzaileak konektatzean rola automatikoki aktibatzen da (ez du `SET ROLE` egin beharrik).
-
-## 5. Ikuspegi pertsonalizatuak
-
-| Ikuspegia | Zer erakusten du | Zertarako |
+| Eremua | Mota | Azalpena |
 |---|---|---|
-| `v_erabiltzaileak` | `id`, `username`, `rol` (pasahitzaren hash-a **gabe**) | Erabiltzaile-zerrendak datu sentikorrik erakutsi gabe |
-| `v_iruzkinak` | `id`, `erabiltzailea`, `mezua`, `data` (berrienetik zaharrenera) | Intranetaren iruzkin-taula |
-| `v_sentsore_datuak` | Sentsoreen irakurketak formatu irakurgarrian | Monitorizazio-panela |
-| `v_historikoa` | Auditoriaren erregistroak | Auditoreak (`rol_auditorea`) kontsultatzeko |
+| `id` | INT, AUTO_INCREMENT, PK | Identifikatzailea |
+| `username` | VARCHAR(50), UNIQUE | Erabiltzaile-izena (ezin da errepikatu) |
+| `password_hash` | VARCHAR(255) | Pasahitzaren **bcrypt hash-a** (PHPren `password_hash()`); inoiz ez testu laua |
+| `rol` | VARCHAR(20), lehenetsia `langilea` | Aplikazioko rola (`admin`, `langilea`…) |
 
-Ikuspegi guztiak `SQL SECURITY DEFINER` motakoak dira: erabiltzaileak ikuspegia irakur dezake, baina ez azpiko taula.
+Erabiltzaile bat sortzeko, hash-a PHPrekin sortzen da eta gero txertatzen da:
 
-## 6. Funtzioak
+```bash
+php -r "echo password_hash('PASAHITZA', PASSWORD_DEFAULT), PHP_EOL;"
+# $2y$10$...........................................
+```
 
-| Funtzioa | Itzulera | Deskribapena | Non erabiltzen da |
+```sql
+INSERT INTO erabiltzaileak (username, password_hash, rol)
+VALUES ('admin', '$2y$10$...', 'admin');
+```
+
+### 5.2 `iruzkinak` — langileen iruzkinak
+
+```sql
+CREATE TABLE `iruzkinak` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `erabiltzailea` varchar(50) NOT NULL,
+  `mezua` text NOT NULL,
+  `data` datetime DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+```
+
+- `erabiltzailea`: iruzkina idatzi duenaren izena (intranetaren saioko `$_SESSION['bh_user']`).
+- `data`: automatikoki betetzen da (`current_timestamp()`).
+
+### 5.3 `sentsore_datuak` — irakurketa erlazionalak
+
+```sql
+CREATE TABLE `sentsore_datuak` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `tenperatura` decimal(5,2) DEFAULT NULL,
+  `hezetasuna` decimal(5,2) DEFAULT NULL,
+  `data` datetime DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+```
+
+`DECIMAL(5,2)` mota erabiltzen da (adib. `24.50`), `FLOAT`-ek dituen biribiltze-akatsak saihesteko.
+
+### 5.4 `historikoa` — auditoria
+
+```sql
+CREATE TABLE `historikoa` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `taula` varchar(50) DEFAULT NULL,
+  `ekintza` varchar(20) DEFAULT NULL,
+  `erregistro_id` int(11) DEFAULT NULL,
+  `datu_zaharrak` text DEFAULT NULL,
+  `data` datetime DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+```
+
+| Eremua | Edukia |
+|---|---|
+| `taula` | Aldatutako taula (`iruzkinak`) |
+| `ekintza` | `UPDATE` edo `DELETE` |
+| `erregistro_id` | Aldatutako erregistroaren `id`-a |
+| `datu_zaharrak` | Aldaketaren aurreko balioak testu gisa |
+| `data` | Noiz gertatu zen |
+
+Taula hau **triggerrek bakarrik** betetzen dute (9. atala); aplikazioak ezin du bertan idatzi.
+
+## 6. Ikuspegiak (VIEW)
+
+Ikuspegiek aplikazioari behar dituen zutabeak bakarrik erakusten dizkiote. Guztiak `SQL SECURITY DEFINER` dira: kontsulta ikuspegiaren sortzailearen (`root`) baimenekin exekutatzen da, eta horregatik erabiltzaileak ikuspegia irakur dezake **azpiko taularako baimenik izan gabe**.
+
+### 6.1 `v_erabiltzaileak` — pasahitzik gabe
+
+```sql
+CREATE ALGORITHM=UNDEFINED SQL SECURITY DEFINER VIEW `v_erabiltzaileak` AS
+  SELECT `erabiltzaileak`.`id` AS `id`,
+         `erabiltzaileak`.`username` AS `username`,
+         `erabiltzaileak`.`rol` AS `rol`
+  FROM `erabiltzaileak`;
+```
+
+`password_hash` zutabea **ez da agertzen**: inork ezin ditu hash-ak irakurri ikuspegitik.
+
+### 6.2 `v_iruzkinak` — iruzkinak, berrienetik hasita
+
+```sql
+CREATE ALGORITHM=UNDEFINED SQL SECURITY DEFINER VIEW `v_iruzkinak` AS
+  SELECT `iruzkinak`.`id` AS `id`,
+         `iruzkinak`.`erabiltzailea` AS `erabiltzailea`,
+         `iruzkinak`.`mezua` AS `mezua`,
+         `iruzkinak`.`data` AS `data`
+  FROM `iruzkinak`
+  ORDER BY `iruzkinak`.`data` DESC;
+```
+
+Intranetaren iruzkin-taula ikuspegi honetatik betetzen da.
+
+### 6.3 `v_sentsore_datuak`
+
+```sql
+CREATE ALGORITHM=UNDEFINED SQL SECURITY DEFINER VIEW `v_sentsore_datuak` AS
+  SELECT `sentsore_datuak`.`id` AS `id`,
+         `sentsore_datuak`.`tenperatura` AS `tenperatura`,
+         `sentsore_datuak`.`hezetasuna` AS `hezetasuna`,
+         `sentsore_datuak`.`data` AS `data`
+  FROM `sentsore_datuak`
+  ORDER BY `sentsore_datuak`.`data` DESC;
+```
+
+### 6.4 `v_historikoa` — auditoreentzat
+
+```sql
+CREATE ALGORITHM=UNDEFINED SQL SECURITY DEFINER VIEW `v_historikoa` AS
+  SELECT `historikoa`.`id` AS `id`,
+         `historikoa`.`taula` AS `taula`,
+         `historikoa`.`ekintza` AS `ekintza`,
+         `historikoa`.`erregistro_id` AS `erregistro_id`,
+         `historikoa`.`datu_zaharrak` AS `datu_zaharrak`,
+         `historikoa`.`data` AS `data`
+  FROM `historikoa`
+  ORDER BY `historikoa`.`data` DESC;
+```
+
+`rol_auditorea` rolak ikuspegi hau irakur dezake, baina ez `historikoa` taula (ikus 13.2 proba).
+
+## 7. Funtzioak (FUNCTION)
+
+Funtzioek **balio bakar bat** itzultzen dute eta `SELECT` baten barruan erabil daitezke.
+
+### 7.1 `fn_iruzkin_kopurua(p_user)` — erabiltzaile baten iruzkin kopurua
+
+```sql
+DELIMITER ;;
+CREATE FUNCTION `fn_iruzkin_kopurua`(p_user VARCHAR(50)) RETURNS int(11)
+    DETERMINISTIC
+BEGIN
+    DECLARE v_kop INT;
+    SELECT COUNT(*) INTO v_kop FROM iruzkinak WHERE erabiltzailea = p_user;
+    RETURN v_kop;
+END ;;
+DELIMITER ;
+```
+
+- **Sarrera:** erabiltzaile-izena.
+- **Irteera:** zenbaki osoa.
+- **Erabilera:** intranetaren iruzkin-orriko izenburuan: *"Langileen Iruzkinak (Zure iruzkin kopurua: N)"*.
+
+```sql
+SELECT fn_iruzkin_kopurua('admin');   -- 2
+```
+
+### 7.2 `fn_batezbesteko_tenperatura()` — batez besteko tenperatura
+
+```sql
+DELIMITER ;;
+CREATE FUNCTION `fn_batezbesteko_tenperatura`() RETURNS decimal(5,2)
+    DETERMINISTIC
+BEGIN
+    DECLARE v_media DECIMAL(5,2);
+    SELECT AVG(tenperatura) INTO v_media FROM sentsore_datuak;
+    RETURN IFNULL(v_media, 0.00);
+END ;;
+DELIMITER ;
+```
+
+`IFNULL(…, 0.00)` erabiltzen da taula hutsik dagoenean `NULL` ez itzultzeko.
+
+```sql
+SELECT fn_batezbesteko_tenperatura();   -- 0.00 (taula hutsik: irakurketak MongoDBn daude)
+```
+
+## 8. Prozedurak (PROCEDURE)
+
+Prozedurak dira aplikazioak datuak **aldatzeko** duen bide bakarra. Abantailak:
+
+- SQL logika datu-basean dago, ez PHPn.
+- Aplikazioaren erabiltzaileak `EXECUTE` baimena baino ez du behar (ez `INSERT`/`DELETE` tauletan).
+- Parametroak motatuta daude (`INT`, `VARCHAR(50)`…) → SQL injekzioaren aurkako beste geruza bat.
+
+### 8.1 `sp_login` — autentifikazioa
+
+```sql
+DELIMITER ;;
+CREATE PROCEDURE `sp_login`(IN p_user VARCHAR(50))
+BEGIN
+    SELECT id, username, password_hash, rol FROM erabiltzaileak WHERE username = p_user;
+END ;;
+DELIMITER ;
+```
+
+Prozedurak **ez du pasahitza egiaztatzen**: hash-a itzultzen du, eta PHPk `password_verify()` egiten du. Horrela pasahitza ez da inoiz testu lauan bidaltzen datu-basera.
+
+### 8.2 `sp_gehitu_iruzkina` — iruzkina txertatu
+
+```sql
+DELIMITER ;;
+CREATE PROCEDURE `sp_gehitu_iruzkina`(IN p_user VARCHAR(50), IN p_mezua TEXT)
+BEGIN
+    INSERT INTO iruzkinak (erabiltzailea, mezua) VALUES (p_user, p_mezua);
+END ;;
+DELIMITER ;
+```
+
+### 8.3 `sp_ezabatu_iruzkina` — iruzkina ezabatu
+
+```sql
+DELIMITER ;;
+CREATE PROCEDURE `sp_ezabatu_iruzkina`(IN p_id INT)
+BEGIN
+    DELETE FROM iruzkinak WHERE id = p_id;
+END ;;
+DELIMITER ;
+```
+
+Ezabaketak `tr_iruzkinak_delete` triggerra abiarazten du (9. atala).
+
+### 8.4 `sp_lortu_iruzkinak` — iruzkinak zerrendatu
+
+```sql
+DELIMITER ;;
+CREATE PROCEDURE `sp_lortu_iruzkinak`()
+BEGIN
+    SELECT erabiltzailea, mezua, data FROM iruzkinak ORDER BY data DESC;
+END ;;
+DELIMITER ;
+```
+
+### 8.5 `sp_gorde_sentsorea` — irakurketa gorde
+
+```sql
+DELIMITER ;;
+CREATE PROCEDURE `sp_gorde_sentsorea`(IN p_temp DECIMAL(5,2), IN p_hum DECIMAL(5,2))
+BEGIN
+    INSERT INTO sentsore_datuak (tenperatura, hezetasuna) VALUES (p_temp, p_hum);
+END ;;
+DELIMITER ;
+```
+
+### 8.6 `sp_lortu_sentsorea` — azken 20 irakurketak
+
+```sql
+DELIMITER ;;
+CREATE PROCEDURE `sp_lortu_sentsorea`()
+BEGIN
+    SELECT tenperatura, hezetasuna, data FROM sentsore_datuak ORDER BY data DESC LIMIT 20;
+END ;;
+DELIMITER ;
+```
+
+### 8.7 Laburpena
+
+| Prozedura | Parametroak | Eragiketa | Intranetak erabiltzen du |
 |---|---|---|---|
-| `fn_iruzkin_kopurua(erabiltzailea)` | `INT` | Erabiltzaile batek argitaratutako iruzkin kopurua (`COUNT(*)`) | Intranetaren iruzkin-orrian: *"Zure iruzkin kopurua: N"* |
-| `fn_batezbesteko_tenperatura()` | `DECIMAL` | `sentsore_datuak`-eko batez besteko tenperatura (`AVG()`) | Monitorizazio-kontsultetarako prest (ikus 9. atala) |
+| `sp_login` | `p_user VARCHAR(50)` | SELECT | ✅ Login (LDAPren ordezkoa) |
+| `sp_gehitu_iruzkina` | `p_user VARCHAR(50)`, `p_mezua TEXT` | INSERT | ✅ Iruzkina argitaratu |
+| `sp_ezabatu_iruzkina` | `p_id INT` | DELETE | ✅ Kudeaketa-panela |
+| `sp_lortu_iruzkinak` | — | SELECT | (ikuspegia erabiltzen da) |
+| `sp_gorde_sentsorea` | `p_temp`, `p_hum DECIMAL(5,2)` | INSERT | — |
+| `sp_lortu_sentsorea` | — | SELECT | — |
 
-Intranetak honela deitzen du (PHP, PDO, kontsulta prestatua):
+## 9. Triggerrak eta auditoria
 
-```php
-$stmt_kop = $pdo->prepare("SELECT fn_iruzkin_kopurua(?)");
-$stmt_kop->execute([$_SESSION['bh_user']]);
+Bi trigger daude `iruzkinak` taulan. Biak `AFTER` motakoak dira (eragiketa ondo amaitu ondoren exekutatzen dira) eta `OLD` erregistroa erabiltzen dute aurreko balioak gordetzeko.
+
+### 9.1 `tr_iruzkinak_update`
+
+```sql
+DELIMITER ;;
+CREATE TRIGGER tr_iruzkinak_update AFTER UPDATE ON iruzkinak
+FOR EACH ROW BEGIN
+    INSERT INTO historikoa (taula, ekintza, erregistro_id, datu_zaharrak)
+    VALUES ('iruzkinak', 'UPDATE', OLD.id, CONCAT('User: ', OLD.erabiltzailea, ' | Msg: ', OLD.mezua));
+END;;
+DELIMITER ;
 ```
 
-## 7. Prozedurak
+### 9.2 `tr_iruzkinak_delete`
 
-Intranetak datuak aldatzeko duen bide **bakarra** dira:
-
-| Prozedura | Parametroak | Funtzioa |
-|---|---|---|
-| `sp_login` | `IN username` | Erabiltzailearen `password_hash` eta `rol` itzultzen ditu; PHPk `password_verify()` egiten du |
-| `sp_gehitu_iruzkina` | `IN erabiltzailea, IN mezua` | Iruzkin berria txertatzen du |
-| `sp_ezabatu_iruzkina` | `IN id` | Iruzkina ezabatzen du (→ `tr_iruzkinak_delete` triggerra abiarazten da) |
-| `sp_lortu_iruzkinak` | — | Iruzkin guztiak ordenatuta itzultzen ditu |
-| `sp_gorde_sentsorea` | `IN` neurketak (tenperatura, hezetasuna) | Irakurketa bat `sentsore_datuak`-en gordetzen du |
-| `sp_lortu_sentsorea` | — | Azken irakurketak itzultzen ditu |
-
-Intranetaren adibidea:
-
-```php
-$stmt = $pdo->prepare("CALL sp_gehitu_iruzkina(?, ?)");
-$stmt->execute([$_SESSION['bh_user'], $_POST['bh_mezua']]);
+```sql
+DELIMITER ;;
+CREATE TRIGGER tr_iruzkinak_delete AFTER DELETE ON iruzkinak
+FOR EACH ROW BEGIN
+    INSERT INTO historikoa (taula, ekintza, erregistro_id, datu_zaharrak)
+    VALUES ('iruzkinak', 'DELETE', OLD.id, CONCAT('User: ', OLD.erabiltzailea, ' | Msg: ', OLD.mezua));
+END;;
+DELIMITER ;
 ```
 
-Parametroak beti **kontsulta prestatuen** bidez pasatzen dira → SQL injekzioa saihesten da.
+### 9.3 Funtzionamendua
 
-## 8. Triggerrak eta auditoria
+```sql
+-- Iruzkin baten egilea zuzendu (UPDATE)
+UPDATE iruzkinak SET erabiltzailea='admin' WHERE id=4;
 
-| Triggerra | Noiz | Zer egiten du |
-|---|---|---|
-| `tr_iruzkinak_update` | `AFTER UPDATE ON iruzkinak` | Aurreko balioak (`OLD.*`) `historikoa`-n gordetzen ditu, `UPDATE` ekintzarekin |
-| `tr_iruzkinak_delete` | `AFTER DELETE ON iruzkinak` | Ezabatutako iruzkinaren kopia `historikoa`-n gordetzen du, `DELETE` ekintzarekin |
-
-Benetako adibidea (`v_historikoa`):
+SELECT * FROM v_historikoa;
+```
 
 ```text
 +----+-----------+---------+---------------+----------------------------------------------+---------------------+
@@ -175,75 +494,495 @@ Benetako adibidea (`v_historikoa`):
 +----+-----------+---------+---------------+----------------------------------------------+---------------------+
 ```
 
-## 9. MongoDB eta sentsoreak
+- 2. erregistroa: intranetaren *Ezabatu* botoiak sortua (`sp_ezabatu_iruzkina` → `tr_iruzkinak_delete`).
+- 3. erregistroa: eskuzko `UPDATE` batek sortua (`tr_iruzkinak_update`), aurreko balioarekin (`User: 1`).
 
-CPDko sentsoreen datuak **MongoDB**-n gordetzen dira, dokumentu malguak direlako eta maiztasun handiz idazten direlako.
+## 10. Erabiltzaileak, rolak eta baimenak
 
-```text
-Arduino (DHT22 + soinua + ur-maila)
-   │  USB serie-ataka
-   ▼
-Python scripta (PC fisikoa: pyserial + pymongo)
-   │  WireGuard VPN (IsardVDI)
-   ▼
-MongoDB · 192.168.10.3:27017 · biohealth_nosql.lecturas_sensores
-   │  MongoDB PHP driver
-   ▼
-Intraneta (192.168.10.4) · [bh_sentsorea] shortcode-a
+### 10.1 Diseinua
+
+| Printzipioa | Nola aplikatzen da |
+|---|---|
+| Pribilegio minimoa | Erabiltzaile bakoitzak bere lanerako baimenak bakarrik |
+| Rolen bidezko kudeaketa | Baimenak rolei ematen zaizkie, ez erabiltzaileei zuzenean |
+| Jatorriaren murrizketa | Inork ez du `%` host-a; IP edo sare zehatz batetik bakarrik |
+| Kapsulatzea | Aplikazioak `EXECUTE` + ikuspegien `SELECT` bakarrik |
+
+### 10.2 Rolak
+
+#### `rol_intranet_app` — intranetaren aplikazioa
+
+```sql
+CREATE ROLE rol_intranet_app;
+
+-- Ikuspegiak irakurri
+GRANT SELECT ON biohealth_db.v_iruzkinak       TO rol_intranet_app;
+GRANT SELECT ON biohealth_db.v_erabiltzaileak  TO rol_intranet_app;
+GRANT SELECT ON biohealth_db.v_sentsore_datuak TO rol_intranet_app;
+
+-- Prozedurak exekutatu
+GRANT EXECUTE ON PROCEDURE biohealth_db.sp_login            TO rol_intranet_app;
+GRANT EXECUTE ON PROCEDURE biohealth_db.sp_gehitu_iruzkina  TO rol_intranet_app;
+GRANT EXECUTE ON PROCEDURE biohealth_db.sp_ezabatu_iruzkina TO rol_intranet_app;
+GRANT EXECUTE ON PROCEDURE biohealth_db.sp_lortu_iruzkinak  TO rol_intranet_app;
+GRANT EXECUTE ON PROCEDURE biohealth_db.sp_gorde_sentsorea  TO rol_intranet_app;
+GRANT EXECUTE ON PROCEDURE biohealth_db.sp_lortu_sentsorea  TO rol_intranet_app;
+
+-- Funtzioak exekutatu
+GRANT EXECUTE ON FUNCTION biohealth_db.fn_iruzkin_kopurua          TO rol_intranet_app;
+GRANT EXECUTE ON FUNCTION biohealth_db.fn_batezbesteko_tenperatura TO rol_intranet_app;
 ```
 
-Dokumentu baten adibidea (`biohealth_nosql.lecturas_sensores`, 223 dokumentu):
+Rol honek **ez du** `SELECT`, `INSERT`, `UPDATE` edo `DELETE` baimenik oinarrizko tauletan.
 
-```json
-{
-  "_id": ObjectId("6b07e268c60e0b77f1c3676a"),
-  "gela": "Laborategia 1",
-  "humedad": 42.2,
-  "temperatura": 24.5,
-  "db_aprox": 41,
-  "nivel_agua": 0,
-  "agua_raw": 3,
-  "fecha": ISODate("2026-11-26T08:40:24.356Z"),
-  "fecha_texto": "2026-11-26 08:40:24"
+#### `rol_auditorea` — irakurtzeko soilik
+
+```sql
+CREATE ROLE IF NOT EXISTS rol_auditorea;
+GRANT SELECT ON biohealth_db.v_historikoa      TO rol_auditorea;
+GRANT SELECT ON biohealth_db.v_iruzkinak       TO rol_auditorea;
+GRANT SELECT ON biohealth_db.v_erabiltzaileak  TO rol_auditorea;
+GRANT SELECT ON biohealth_db.v_sentsore_datuak TO rol_auditorea;
+```
+
+#### `rol_dba` — datu-basearen administratzailea
+
+```sql
+CREATE ROLE IF NOT EXISTS rol_dba;
+GRANT ALL PRIVILEGES ON biohealth_db.* TO rol_dba;
+```
+
+### 10.3 Erabiltzaileak
+
+```sql
+-- Intranetaren aplikazioa: 192.168.10.4-tik bakarrik
+CREATE USER 'intra_user'@'192.168.10.4' IDENTIFIED BY '********';
+GRANT rol_intranet_app TO 'intra_user'@'192.168.10.4';
+SET DEFAULT ROLE rol_intranet_app FOR 'intra_user'@'192.168.10.4';
+
+-- Auditorea: LANetik
+CREATE USER IF NOT EXISTS 'auditor_bio'@'192.168.10.%' IDENTIFIED BY '********';
+GRANT rol_auditorea TO 'auditor_bio'@'192.168.10.%';
+SET DEFAULT ROLE rol_auditorea FOR 'auditor_bio'@'192.168.10.%';
+
+-- DBA: LANetik
+CREATE USER IF NOT EXISTS 'dba_bio'@'192.168.10.%' IDENTIFIED BY '********';
+GRANT rol_dba TO 'dba_bio'@'192.168.10.%';
+SET DEFAULT ROLE rol_dba FOR 'dba_bio'@'192.168.10.%';
+
+FLUSH PRIVILEGES;
+```
+
+> 🔒 Pasahitzak ez dira dokumentazio publikoan argitaratzen.
+
+### 10.4 Egungo egoera
+
+```text
+MariaDB> SELECT user, host, is_role, default_role FROM mysql.user;
++------------------+--------------+---------+------------------+
+| user             | host         | is_role | default_role     |
++------------------+--------------+---------+------------------+
+| root             | localhost    | N       |                  |
+| admin_bio        | 192.168.10.% | N       |                  |
+| intra_user       | 192.168.10.4 | N       | rol_intranet_app |
+| rol_intranet_app |              | Y       |                  |
+| rol_auditorea    |              | Y       |                  |
+| rol_dba          |              | Y       |                  |
+| auditor_bio      | 192.168.10.% | N       | rol_auditorea    |
+| dba_bio          | 192.168.10.% | N       | rol_dba          |
++------------------+--------------+---------+------------------+
+```
+
+```text
+MariaDB> SHOW GRANTS FOR rol_intranet_app;
+GRANT USAGE ON *.* TO `rol_intranet_app`
+GRANT SELECT ON `biohealth_db`.`v_sentsore_datuak` TO `rol_intranet_app`
+GRANT SELECT ON `biohealth_db`.`v_erabiltzaileak` TO `rol_intranet_app`
+GRANT SELECT ON `biohealth_db`.`v_iruzkinak` TO `rol_intranet_app`
+GRANT EXECUTE ON PROCEDURE `biohealth_db`.`sp_gehitu_iruzkina` TO `rol_intranet_app`
+GRANT EXECUTE ON PROCEDURE `biohealth_db`.`sp_lortu_sentsorea` TO `rol_intranet_app`
+GRANT EXECUTE ON PROCEDURE `biohealth_db`.`sp_login` TO `rol_intranet_app`
+GRANT EXECUTE ON PROCEDURE `biohealth_db`.`sp_lortu_iruzkinak` TO `rol_intranet_app`
+GRANT EXECUTE ON PROCEDURE `biohealth_db`.`sp_ezabatu_iruzkina` TO `rol_intranet_app`
+GRANT EXECUTE ON PROCEDURE `biohealth_db`.`sp_gorde_sentsorea` TO `rol_intranet_app`
+GRANT EXECUTE ON FUNCTION `biohealth_db`.`fn_batezbesteko_tenperatura` TO `rol_intranet_app`
+GRANT EXECUTE ON FUNCTION `biohealth_db`.`fn_iruzkin_kopurua` TO `rol_intranet_app`
+```
+
+### 10.5 Baimen-matrizea
+
+| | Taulak | Ikuspegiak | Prozedurak | Funtzioak | Beste DBak | Host-a |
+|---|---|---|---|---|---|---|
+| `intra_user` | ❌ | ✅ SELECT (3) | ✅ EXECUTE (6) | ✅ EXECUTE (2) | ❌ | 192.168.10.4 |
+| `auditor_bio` | ❌ | ✅ SELECT (4) | ❌ | ❌ | ❌ | 192.168.10.% |
+| `dba_bio` | ✅ ALL | ✅ ALL | ✅ ALL | ✅ ALL | ❌ | 192.168.10.% |
+| `admin_bio` | ✅ ALL | ✅ ALL | ✅ ALL | ✅ ALL | ✅ | 192.168.10.% |
+
+## 11. Aplikazioarekiko integrazioa
+
+Intranetaren pluginak (`192.168.10.4`) PDO bidez konektatzen da, **kontsulta prestatuekin** beti:
+
+```php
+function bh_get_db() {
+    $host = '192.168.10.3';
+    $db   = 'biohealth_db';
+    $user = 'intra_user';
+    $pass = '********';
+    return new PDO("mysql:host=$host;dbname=$db;charset=utf8mb4", $user, $pass, [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION
+    ]);
 }
 ```
 
-- Intranetak **eguneko batez bestekoa** kalkulatzen du MongoDBko agregazio baten bidez (`$match` + `$group`), eta azken irakurketak taula batean erakusten ditu.
-- `sentsore_datuak` taula erlazionala, `sp_gorde_sentsorea` eta `fn_batezbesteko_tenperatura` prest daude datuak MariaDBn ere gorde nahi izanez gero; gaur egun irakurketak MongoDBn bakarrik gordetzen dira.
+| Ekintza intranetean | SQL deia |
+|---|---|
+| Login (ordezkoa) | `CALL sp_login(?)` + PHP `password_verify()` |
+| Iruzkina argitaratu | `CALL sp_gehitu_iruzkina(?, ?)` |
+| Iruzkinak zerrendatu | `SELECT id, erabiltzailea, mezua, data FROM v_iruzkinak` |
+| Iruzkin kopurua | `SELECT fn_iruzkin_kopurua(?)` |
+| Iruzkina ezabatu | `CALL sp_ezabatu_iruzkina(?)` |
 
-## 10. Egiaztapenak
+```php
+// Iruzkina argitaratu
+$stmt = $pdo->prepare("CALL sp_gehitu_iruzkina(?, ?)");
+$stmt->execute([$_SESSION['bh_user'], $_POST['bh_mezua']]);
+$stmt->closeCursor();
 
-Rolen murrizketa intranet zerbitzaritik (192.168.10.4) probatuta:
+// Ezabatu (id-a zenbaki oso bihurtuta)
+$stmt = $pdo->prepare("CALL sp_ezabatu_iruzkina(?)");
+$stmt->execute([(int)$_GET['bh_ezabatu']]);
+$stmt->closeCursor();
+
+// Ikuspegia + funtzioa
+$iruzkinak = $pdo->query("SELECT id, erabiltzailea, mezua, data FROM v_iruzkinak")->fetchAll(PDO::FETCH_ASSOC);
+$stmt_kop = $pdo->prepare("SELECT fn_iruzkin_kopurua(?)");
+$stmt_kop->execute([$_SESSION['bh_user']]);
+$kop = $stmt_kop->fetchColumn();
+```
+
+`closeCursor()` beharrezkoa da `CALL` baten ondoren: prozedurek emaitza-multzo gehigarri bat itzultzen dute, eta itxi ezean hurrengo kontsultak *"Commands out of sync"* errorea emango luke.
+
+Plugin osoaren azalpena: [WAE](../02_WAE_IAW/).
+
+## 12. MongoDB: sentsoreen datuak
+
+### 12.1 Zergatik MongoDB
+
+| Irizpidea | MongoDB |
+|---|---|
+| Datuen egitura | Sentsore bakoitzak eremu desberdinak izan ditzake (eskema malgua) |
+| Idazketa-maiztasuna | Irakurketa asko segundoko → idazketa azkarrak |
+| Kontsultak | Denbora-tarteen araberako agregazioak (`$match`, `$group`) |
+
+### 12.2 Datu-fluxua
 
 ```text
-$ mysql -h 192.168.10.3 -u auditor_bio -p -e "SELECT COUNT(*) FROM biohealth_db.v_historikoa"
+Arduino (DHT22: tenperatura/hezetasuna · soinu-sentsorea · ur-maila)
+   │  USB serie-ataka
+   ▼
+Python scripta (PC fisikoa: pyserial + pymongo)
+   │  WireGuard VPN → IsardVDI sarea
+   ▼
+MongoDB · 192.168.10.3:27017 · biohealth_nosql.lecturas_sensores
+   │  MongoDB PHP driver (agregazioa + kontsulta)
+   ▼
+Intraneta · [bh_sentsorea] shortcode-a
+```
+
+### 12.3 Dokumentuaren egitura
+
+```text
+$ mongosh --quiet biohealth_nosql --eval "printjson(db.lecturas_sensores.find().sort({_id:-1}).limit(1).toArray())"
+[
+  {
+    _id: ObjectId('6b07e268c60e0b77f1c3676a'),
+    gela: 'Laborategia 1',
+    humedad: 42.2,
+    temperatura: 24.5,
+    db_aprox: 41,
+    nivel_agua: 0,
+    agua_raw: 3,
+    fecha: ISODate('2026-11-26T08:40:24.356Z'),
+    fecha_texto: '2026-11-26 08:40:24'
+  }
+]
+```
+
+| Eremua | Mota | Azalpena |
+|---|---|---|
+| `gela` | string | Sentsorearen kokapena |
+| `temperatura` | double | °C |
+| `humedad` | double | % |
+| `db_aprox` | int | Zarata-maila gutxi gorabehera (dB) |
+| `nivel_agua` | int | Ur-maila (%) |
+| `agua_raw` | int | Ur-sentsorearen balio gordina |
+| `fecha` | ISODate | Ordenatzeko data |
+| `fecha_texto` | string | `YYYY-MM-DD HH:MM:SS`, eguneko iragazkia `^YYYY-MM-DD` regex bidez |
+
+```text
+$ mongosh --quiet --eval "…countDocuments()…"
+biohealth_nosql.lecturas_sensores: 223
+```
+
+### 12.4 Intranetak egiten dituen kontsultak
+
+Eguneko batez bestekoa (agregazioa):
+
+```javascript
+db.lecturas_sensores.aggregate([
+  { $match: { fecha_texto: /^2026-11-26/ } },
+  { $group: {
+      _id: null,
+      avg_temp: { $avg: "$temperatura" },
+      avg_hum:  { $avg: "$humedad" },
+      avg_db:   { $avg: "$db_aprox" },
+      avg_agua: { $avg: "$nivel_agua" }
+  } }
+])
+```
+
+Azken 10 irakurketak:
+
+```javascript
+db.lecturas_sensores.find().sort({ fecha: -1 }).limit(10)
+```
+
+PHPko inplementazioa: [WAE · 7. atala](../02_WAE_IAW/#7-sentsoreen-panela-mongodb).
+
+## 13. Egiaztapenak eta probak
+
+### 13.1 Objektuen zerrenda
+
+```text
+MariaDB [biohealth_db]> SHOW FULL TABLES;
+erabiltzaileak     BASE TABLE
+historikoa         BASE TABLE
+iruzkinak          BASE TABLE
+sentsore_datuak    BASE TABLE
+v_erabiltzaileak   VIEW
+v_historikoa       VIEW
+v_iruzkinak        VIEW
+v_sentsore_datuak  VIEW
+
+MariaDB> SELECT routine_type, routine_name FROM information_schema.routines WHERE routine_schema='biohealth_db';
+FUNCTION   fn_batezbesteko_tenperatura
+FUNCTION   fn_iruzkin_kopurua
+PROCEDURE  sp_ezabatu_iruzkina
+PROCEDURE  sp_gehitu_iruzkina
+PROCEDURE  sp_gorde_sentsorea
+PROCEDURE  sp_login
+PROCEDURE  sp_lortu_iruzkinak
+PROCEDURE  sp_lortu_sentsorea
+
+MariaDB> SELECT trigger_name, action_timing, event_manipulation, event_object_table
+         FROM information_schema.triggers WHERE trigger_schema='biohealth_db';
+tr_iruzkinak_update   AFTER   UPDATE   iruzkinak
+tr_iruzkinak_delete   AFTER   DELETE   iruzkinak
+```
+
+### 13.2 Rolen murrizketa (intranet zerbitzaritik, 192.168.10.4)
+
+```text
+$ mysql -h 192.168.10.3 -u auditor_bio -p -e "SELECT COUNT(*) AS v_historikoa FROM biohealth_db.v_historikoa"
 +--------------+
 | v_historikoa |
++--------------+
 |            2 |
 +--------------+
 
 $ mysql -h 192.168.10.3 -u auditor_bio -p -e "SELECT COUNT(*) FROM biohealth_db.historikoa"
-ERROR 1142 (42000): SELECT command denied to user 'auditor_bio'@'192.168.10.4' for table 'historikoa'
+ERROR 1142 (42000) at line 1: SELECT command denied to user 'auditor_bio'@'192.168.10.4' for table 'historikoa'
+
+$ mysql -h 192.168.10.3 -u dba_bio -p -e "SELECT COUNT(*) AS historikoa FROM biohealth_db.historikoa"
++------------+
+| historikoa |
++------------+
+|          2 |
++------------+
 ```
 
-Objektuen zerrenda:
+✅ Auditoreak ikuspegia irakur dezake, baina ez taula. ✅ DBAk dena irakur dezake.
+
+### 13.3 Muturretik muturrerako proba (intranetetik)
+
+| Urratsa | Ekintza | Objektua | Emaitza |
+|---|---|---|---|
+| 1 | Saioa hasi (LDAP gabe) | `sp_login` + `password_verify` | Ongietorri-panela |
+| 2 | Iruzkina argitaratu | `sp_gehitu_iruzkina` | Taulan agertzen da |
+| 3 | Kopurua ikusi | `fn_iruzkin_kopurua` | *"Zure iruzkin kopurua: N"* |
+| 4 | Ezabatu | `sp_ezabatu_iruzkina` | Taulatik desagertzen da |
+| 5 | Auditoria | `tr_iruzkinak_delete` → `v_historikoa` | `DELETE` erregistroa |
+
+## 14. Mantentze-lanak
+
+### 14.1 Babeskopiak
+
+```bash
+# biohealth_db osoa (egitura + datuak + rutinak + triggerrak)
+mysqldump --routines --triggers biohealth_db > /root/biohealth_db_$(date +%F).sql
+
+# Leheneratu
+mysql biohealth_db < /root/biohealth_db_YYYY-MM-DD.sql
+```
+
+`wordpress` datu-basearen babeskopia automatikoa intranet zerbitzaritik egiten da (`mysqldump -h 192.168.10.3 …`, ikus [WAE · babeskopiak](../02_WAE_IAW/#10-babeskopiak-2-sistema)).
+
+### 14.2 Kontsulta erabilgarriak
 
 ```sql
-SELECT routine_type, routine_name, security_type
-FROM information_schema.routines WHERE routine_schema='biohealth_db';
--- 2 FUNCTION + 6 PROCEDURE, guztiak DEFINER
+-- Nork du zer baimen?
+SHOW GRANTS FOR 'intra_user'@'192.168.10.4';
+SHOW GRANTS FOR rol_intranet_app;
 
-SELECT trigger_name, action_timing, event_manipulation
-FROM information_schema.triggers WHERE trigger_schema='biohealth_db';
--- tr_iruzkinak_update AFTER UPDATE · tr_iruzkinak_delete AFTER DELETE
+-- Objektu baten definizioa
+SHOW CREATE VIEW v_iruzkinak;
+SHOW CREATE PROCEDURE sp_login;
+SHOW CREATE FUNCTION fn_iruzkin_kopurua;
+SHOW CREATE TRIGGER tr_iruzkinak_delete;
 ```
 
-Muturretik muturrerako fluxua: login (`sp_login`) → iruzkina argitaratu (`sp_gehitu_iruzkina`) → zerrenda (`v_iruzkinak` + `fn_iruzkin_kopurua`) → ezabatu (`sp_ezabatu_iruzkina`) → `historikoa`-n erregistratuta (`tr_iruzkinak_delete`).
+## 15. Hobekuntzak eta ondorioak
 
-## 11. Hobekuntzak eta ondorioak
+### Lortutakoa
 
-- ✅ Aplikazioak ez du tauletarako sarbide zuzenik: dena prozedura, funtzio eta ikuspegien bidez.
-- ✅ Hiru rol, funtzioaren arabera, eta erabiltzaile bakoitza bere host-era mugatuta.
-- ✅ Auditoria automatikoa triggerren bidez.
-- 🔧 **Hobetzeko:** MongoDBk `bindIp: 0.0.0.0` du eta autentifikaziorik gabe dago; hurrengo urratsa `security.authorization: enabled` aktibatzea eta Python scriptarentzako eta intranetarentzako erabiltzaile bereziak sortzea da.
-- 🔧 **Hobetzeko:** `admin_bio` erabiltzaileak `ALL PRIVILEGES ON *.*` du (WordPress-ek eta babeskopiak erabiltzen dute); `wordpress` datu-basera mugatutako erabiltzaile bat sortzea gomendatzen da.
+- ✅ 4 taula, 4 ikuspegi, 2 funtzio, 6 prozedura eta 2 trigger, guztiak `SQL SECURITY DEFINER`.
+- ✅ 3 rol (`rol_intranet_app`, `rol_auditorea`, `rol_dba`) eta erabiltzaile bakoitza bere host-era mugatuta.
+- ✅ Aplikazioak ez du tauletarako sarbide zuzenik.
+- ✅ Pasahitzak bcrypt hash gisa; kontsulta prestatuak beti.
+- ✅ Auditoria automatikoa.
+- ✅ Datu erlazionalak MariaDBn eta sentsoreenak MongoDBn.
+
+### Hobetzeko
+
+| Arloa | Proposamena |
+|---|---|
+| MongoDB | `security.authorization: enabled` aktibatu eta Pythonentzako (`readWrite`) eta intranetarentzako (`read`) erabiltzaileak sortu; `bindIp` LAN interfazera mugatu |
+| `admin_bio` | `ALL ON *.*` ordez, `wordpress.*` datu-basera mugatutako erabiltzaile bat |
+| Suebakia | `ufw` aktibatu `db01`-en: 3306 eta 27017 192.168.10.0/24-tik bakarrik |
+| Ezabaketa | `sp_ezabatu_iruzkina`-k egilea edo `admin` rola egiaztatzea |
+| Sentsoreak | Python scriptak `sp_gorde_sentsorea` ere deitzea, MariaDBn ere historikoa izateko |
+
+## 16. Eranskina: SQL script osoa
+
+`biohealth_db`-ren egitura osoa (`mysqldump --no-data --routines --triggers`), zerbitzaritik zuzenean ateratakoa. Fitxategia: [`kodea/biohealth_db.sql`](kodea/biohealth_db.sql).
+
+```sql
+CREATE TABLE `erabiltzaileak` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `username` varchar(50) NOT NULL,
+  `password_hash` varchar(255) NOT NULL,
+  `rol` varchar(20) DEFAULT 'langilea',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `username` (`username`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `historikoa` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `taula` varchar(50) DEFAULT NULL,
+  `ekintza` varchar(20) DEFAULT NULL,
+  `erregistro_id` int(11) DEFAULT NULL,
+  `datu_zaharrak` text DEFAULT NULL,
+  `data` datetime DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `iruzkinak` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `erabiltzailea` varchar(50) NOT NULL,
+  `mezua` text NOT NULL,
+  `data` datetime DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `sentsore_datuak` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `tenperatura` decimal(5,2) DEFAULT NULL,
+  `hezetasuna` decimal(5,2) DEFAULT NULL,
+  `data` datetime DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- TRIGGERRAK
+DELIMITER ;;
+CREATE TRIGGER tr_iruzkinak_update AFTER UPDATE ON iruzkinak
+FOR EACH ROW BEGIN
+    INSERT INTO historikoa (taula, ekintza, erregistro_id, datu_zaharrak)
+    VALUES ('iruzkinak', 'UPDATE', OLD.id, CONCAT('User: ', OLD.erabiltzailea, ' | Msg: ', OLD.mezua));
+END;;
+
+CREATE TRIGGER tr_iruzkinak_delete AFTER DELETE ON iruzkinak
+FOR EACH ROW BEGIN
+    INSERT INTO historikoa (taula, ekintza, erregistro_id, datu_zaharrak)
+    VALUES ('iruzkinak', 'DELETE', OLD.id, CONCAT('User: ', OLD.erabiltzailea, ' | Msg: ', OLD.mezua));
+END;;
+DELIMITER ;
+DELIMITER ;;
+CREATE FUNCTION `fn_batezbesteko_tenperatura`() RETURNS decimal(5,2)
+    DETERMINISTIC
+BEGIN
+    DECLARE v_media DECIMAL(5,2);
+    SELECT AVG(tenperatura) INTO v_media FROM sentsore_datuak;
+    RETURN IFNULL(v_media, 0.00);
+END ;;
+
+CREATE FUNCTION `fn_iruzkin_kopurua`(p_user VARCHAR(50)) RETURNS int(11)
+    DETERMINISTIC
+BEGIN
+    DECLARE v_kop INT;
+    SELECT COUNT(*) INTO v_kop FROM iruzkinak WHERE erabiltzailea = p_user;
+    RETURN v_kop;
+END ;;
+
+CREATE PROCEDURE `sp_ezabatu_iruzkina`(IN p_id INT)
+BEGIN
+    DELETE FROM iruzkinak WHERE id = p_id;
+END ;;
+CREATE PROCEDURE `sp_gehitu_iruzkina`(IN p_user VARCHAR(50), IN p_mezua TEXT)
+BEGIN
+    INSERT INTO iruzkinak (erabiltzailea, mezua) VALUES (p_user, p_mezua);
+END ;;
+
+CREATE PROCEDURE `sp_gorde_sentsorea`(IN p_temp DECIMAL(5,2), IN p_hum DECIMAL(5,2))
+BEGIN
+    INSERT INTO sentsore_datuak (tenperatura, hezetasuna) VALUES (p_temp, p_hum);
+END ;;
+
+CREATE PROCEDURE `sp_login`(IN p_user VARCHAR(50))
+BEGIN
+    SELECT id, username, password_hash, rol FROM erabiltzaileak WHERE username = p_user;
+END ;;
+
+CREATE PROCEDURE `sp_lortu_iruzkinak`()
+BEGIN
+    SELECT erabiltzailea, mezua, data FROM iruzkinak ORDER BY data DESC;
+END ;;
+
+CREATE PROCEDURE `sp_lortu_sentsorea`()
+BEGIN
+    SELECT tenperatura, hezetasuna, data FROM sentsore_datuak ORDER BY data DESC LIMIT 20;
+END ;;
+DELIMITER ;
+
+-- IKUSPEGIAK
+CREATE ALGORITHM=UNDEFINED SQL SECURITY DEFINER VIEW `v_erabiltzaileak` AS
+  SELECT `erabiltzaileak`.`id` AS `id`, `erabiltzaileak`.`username` AS `username`, `erabiltzaileak`.`rol` AS `rol`
+  FROM `erabiltzaileak`;
+
+CREATE ALGORITHM=UNDEFINED SQL SECURITY DEFINER VIEW `v_historikoa` AS
+  SELECT `historikoa`.`id` AS `id`, `historikoa`.`taula` AS `taula`, `historikoa`.`ekintza` AS `ekintza`,
+         `historikoa`.`erregistro_id` AS `erregistro_id`, `historikoa`.`datu_zaharrak` AS `datu_zaharrak`,
+         `historikoa`.`data` AS `data`
+  FROM `historikoa` ORDER BY `historikoa`.`data` DESC;
+
+CREATE ALGORITHM=UNDEFINED SQL SECURITY DEFINER VIEW `v_iruzkinak` AS
+  SELECT `iruzkinak`.`id` AS `id`, `iruzkinak`.`erabiltzailea` AS `erabiltzailea`, `iruzkinak`.`mezua` AS `mezua`,
+         `iruzkinak`.`data` AS `data`
+  FROM `iruzkinak` ORDER BY `iruzkinak`.`data` DESC;
+
+CREATE ALGORITHM=UNDEFINED SQL SECURITY DEFINER VIEW `v_sentsore_datuak` AS
+  SELECT `sentsore_datuak`.`id` AS `id`, `sentsore_datuak`.`tenperatura` AS `tenperatura`,
+         `sentsore_datuak`.`hezetasuna` AS `hezetasuna`, `sentsore_datuak`.`data` AS `data`
+  FROM `sentsore_datuak` ORDER BY `sentsore_datuak`.`data` DESC;
+```
+
+[⬅ Hasierara itzuli](../)
