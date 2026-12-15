@@ -11,6 +11,7 @@ Auditoria isolatu eta kontrolatutako ingurune batean egin da, enpresako benetako
 
 1.2. Informazio bilketa pasiboa
 Lehenengo urratsean, teknika pasiboak erabili dira sareko trafikoa aztertzeko, biktimari pakete zuzenik bidali gabe eta segurtasun-alarmarik piztu gabe. Horretarako, Kali Linux-en Wireshark tresna abiarazi da, eth0 interfazean entzuten.
+
 <img width="922" height="732" alt="image2" src="https://github.com/user-attachments/assets/58358ef7-a413-44ef-8519-32c91264fd9d" />
 
 1.3. Eskaneatze aktiboa eta ahultasunen inbentarioa
@@ -18,22 +19,27 @@ Lehenengo urratsean, teknika pasiboak erabili dira sareko trafikoa aztertzeko, b
 Ondoren, teknika aktiboak erabili dira, Nmap tresnaren bidez sarea mapatzeko eta zerbitzu zaurgarriak aurkitzeko. Hiru urrats jarraitu dira:
 1. Ekipo aktiboen bilaketa
 sudo nmap -sn 192.168.50.0/24 komandoarekin, azpisarean piztuta zeuden ostalariak detektatu dira.
+
 <img width="777" height="469" alt="image5" src="https://github.com/user-attachments/assets/7a6b479e-2315-454b-b84c-14a94862e148" />
-2. Portuen eta zerbitzuen analisia
+
+3. Portuen eta zerbitzuen analisia
 sudo nmap -sV -sC -O 192.168.50.20 komandoa exekutatuz, irekita zeuden portuak, zerbitzuen bertsio zehatzak eta sistema eragilea identifikatu dira.
 
 <img width="751" height="572" alt="image4" src="https://github.com/user-attachments/assets/90038aaa-e849-4120-97ec-86eb95fe0963" />
 
 3. Ahultasunen detekzioa
 sudo nmap --script vuln 192.168.50.20 script-a erabiliz, ezagunak diren segurtasun-akatsak aurkitu dira.
+
 <img width="761" height="592" alt="image7" src="https://github.com/user-attachments/assets/ad9dd14e-a03e-47f6-9663-0c2de106e0f4" />
+
 1.4. Ustiapen kontrolatua
 Atal honetan, aurkitutako ahultasunak baliatuz hiru proba egin dira: bi arrakastatsuak izan dira, eta bat, ez.
 1. froga (Arrakastatsua): vsftpd 2.3.4 atzeko atea (21 portua)
 Metasploit Framework (msfconsole) erabiliz, exploit/unix/ftp/vsftpd_234_backdoor modulua kargatu da, RHOSTS=192.168.50.20 eta LHOST=192.168.50.10 ezarriz. exploit agindua exekutatzean, Meterpreter saio bat ireki da, eta getuid zein sysinfo komandoekin root pribilegioak lortu direla egiaztatu da.
+
 <img width="542" height="518" alt="image6" src="https://github.com/user-attachments/assets/1cce674d-1d5d-405a-aa7d-293a403f2d1f" />
 
-2. froga (Arrakastatsua) eta post-ustiapena: bindshell zuzena (1524 portua)
+3. froga (Arrakastatsua) eta post-ustiapena: bindshell zuzena (1524 portua)
 Nmap-ek 1524/tcp portuan shell bat irekita zegoela detektatu zuenez, nc 192.168.50.20 1524 komandoaren bidez zuzenean konektatu da, inolako pasahitzik gabe. Barrura sartuta (whoami eta id komandoekin root dela egiaztatuta), post-ustiapeneko ekintza gisa, sistemako erabiltzaileen pasahitz zifratuak gordetzen dituen fitxategia irakurri da (cat /etc/shadow | head -n 5).
 
 <img width="591" height="267" alt="image9" src="https://github.com/user-attachments/assets/1ab9c5e8-9de6-45b6-8a45-4834bfa6082c" />
@@ -43,51 +49,22 @@ Hirugarren proba gisa, SSH zerbitzuaren aurkako sarbide-saiakera kontrolatua egi
 
 1.5. Defentsa eta arintze-neurriak enpresaren azpiegituran
 Auditoria amaitzeko, enpresako benetako zerbitzarietan (Ubuntu / pfSense) ezarritako segurtasun-neurriak egiaztatu dira, horrelako erasoak saihesteko:
-Suebakia (Firewall – UFW / pfSense): beharrezkoak ez diren portu guztiak itxi dira (sudo ufw status verbose), zerbitzu kritikoak bakarrik baimenduz (443/tcp HTTPS, 22/tcp SSH, 1194/udp OpenVPN) eta protokolo zaharkituak (FTP, Telnet) blokeatuz.
-Intrusioak detektatzeko sistema (IDS – Suricata): sareko trafikoa denbora errealean monitorizatzen da. Eskaneatzeak edo eraso-saiakerak gertatzen direnean, Suricatak alerta erregistratzen du (/var/log/suricata/fast.log), administratzaileari berehala jakinarazteko.
-Protokolo zifratuak eta eguneraketak: zerbitzu guztiak eguneratuta mantentzen dira eta komunikazioak zifratuta egiten dira (HTTPS SSL ziurtagiriekin, SFTP eta OpenVPN), informazioa testu argian ez bidaltzeko.
-Metasploitable makinan aurkitutako ahultasunen laburpena:
-Ataka / Protokoloa
-Zerbitzua eta bertsioa
-Detektatutako ahultasuna
-Larritasuna
-Ondorioa / Arriskua
-1524/tcp
-Metasploitable root shell (bindshell)
-Autentifikaziorik gabeko atzeko ate irekia (backdoor)
-Kritikoa (10.0)
-Urruneko root sarbide zuzena, berehalakoa, pasahitzik gabe.
-21/tcp
-FTP (vsftpd 2.3.4)
-Atzeko ate ezaguna (CVE-2011-2523)
-Kritikoa (10.0)
-Urruneko kode-exekuzioa (RCE) root pribilegioekin.
-445/tcp
-Samba smbd 3.0.20-Debian
-Bertsio zaharkitua, "username map script" ahultasuna
-Kritikoa (9.8)
-Sistemaren kontrol osoa urrunetik eskuratzea.
-512/513/514/tcp
-rexecd / rlogin / rshd
-Urruneko exekuzio-zerbitzu zaharkituak eta zifratu gabeak
-Altua (8.5)
-Kredentzialik gabeko sarbidea eta trafikoa testu argian atzematea.
-3306/tcp
-MySQL 5.0.51a
-Datu-base zerbitzaria sare osora irekita, bertsio zaharkitua
-Altua (7.5)
-Datu-baseetara baimenik gabe sartzea eta informazioa lapurtzea.
-23/tcp
-Telnet
-Komunikazio-protokoloa zifratu gabe
-Ertaina (6.5)
-Erabiltzaile-izenak eta pasahitzak sarean irakurtzea (sniffing).
-22/tcp
-OpenSSH
-Saio-hasiera mugatua / pasahitz bidezko babesa aktibo
-Baxua / Segurua
-Baimenik gabeko saiakerak blokeatzen ditu (Permission denied).
 
+* **Suebakia (Firewall – UFW / pfSense):** beharrezkoak ez diren portu guztiak itxi dira (`sudo ufw status verbose`), zerbitzu kritikoak bakarrik baimenduz (`443/tcp` HTTPS, `22/tcp` SSH, `1194/udp` OpenVPN) eta protokolo zaharkituak (FTP, Telnet) blokeatuz.
+* **Intrusioak detektatzeko sistema (IDS – Suricata):** sareko trafikoa denbora errealean monitorizatzen da. Eskaneatzeak edo eraso-saiakerak gertatzen direnean, Suricatak alerta erregistratzen du (`/var/log/suricata/fast.log`), administratzaileari berehala jakinarazteko.
+* **Protokolo zifratuak eta eguneraketak:** zerbitzu guztiak eguneratuta mantentzen dira eta komunikazioak zifratuta egiten dira (HTTPS SSL ziurtagiriekin, SFTP eta OpenVPN), informazioa testu argian ez bidaltzeko.
+
+**Metasploitable makinan aurkitutako ahultasunen laburpena:**
+
+| Ataka / Protokoloa | Zerbitzua eta bertsioa | Detektatutako ahultasuna | Larritasuna | Ondorioa / Arriskua |
+| :--- | :--- | :--- | :---: | :--- |
+| **1524/tcp** | Metasploitable root shell (`bindshell`) | Autentifikaziorik gabeko atzeko ate irekia (*backdoor*) | **Kritikoa (10.0)** | Urruneko `root` sarbide zuzena, berehalakoa, pasahitzik gabe. |
+| **21/tcp** | FTP (`vsftpd 2.3.4`) | Atzeko ate ezaguna (`CVE-2011-2523`) | **Kritikoa (10.0)** | Urruneko kode-exekuzioa (RCE) `root` pribilegioekin. |
+| **445/tcp** | Samba `smbd 3.0.20-Debian` | Bertsio zaharkitua, *"username map script"* ahultasuna | **Kritikoa (9.8)** | Sistemaren kontrol osoa urrunetik eskuratzea. |
+| **512/513/514/tcp** | `rexecd` / `rlogin` / `rshd` | Urruneko exekuzio-zerbitzu zaharkituak eta zifratu gabeak | **Altua (8.5)** | Kredentzialik gabeko sarbidea eta trafikoa testu argian atzematea. |
+| **3306/tcp** | MySQL `5.0.51a` | Datu-base zerbitzaria sare osora irekita, bertsio zaharkitua | **Altua (7.5)** | Datu-baseetara baimenik gabe sartzea eta informazioa lapurtzea. |
+| **23/tcp** | Telnet | Komunikazio-protokoloa zifratu gabe | **Ertaina (6.5)** | Erabiltzaile-izenak eta pasahitzak sarean irakurtzea (*sniffing*). |
+| **22/tcp** | OpenSSH | Saio-hasiera mugatua / pasahitz bidezko babesa aktibo | **Baxua / Segurua** | Baimenik gabeko saiakerak blokeatzen ditu (`Permission denied`). |
 
 2. ATALA — WINDOWS 7
 2.1. Makina zaurgarria sarean identifikatzea
