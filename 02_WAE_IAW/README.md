@@ -1,6 +1,6 @@
 # 02 · WAE / IAW — Web aplikazioen ezarpena
 
-**Arduraduna:** Alex Marquez · **Zerbitzaria:** `intranet` (UbuntuServer2Erronka) · **IPa:** 192.168.10.4 · **URLa:** `https://intranet.biohealth.local`
+ · **Zerbitzaria:** `intranet` (UbuntuServer2Erronka) · **IPa:** 192.168.10.4 · **URLa:** `https://intranet.biohealth.local`
 
 | Osagaia | Bertsioa |
 |---|---|
@@ -493,7 +493,6 @@ Intraneta **Internet gabe** ere badabil: nabigatzaileak `192.168.10.4`-ri bakarr
 ![Kanpo-esteka bakar bat ere ez](irudiak/w05_kanpo_liburutegirik_ez.png)
 *`grep`: HTML, CSS eta JS fitxategietan ez dago `http(s)://` esteka bakar bat ere; baliabide guztiak lokalak dira.*
 
-> ⚠️ Ez erabili WordPress-ek dakarren jQuery kopia (`wp-includes/js/jquery/jquery.min.js`): amaieran `jQuery.noConflict()` du eta `$` desagertzen da. Badaezpada, `app.js`-ek `var $ = window.jQuery;` egiten du hasieran.
 
 ## 12. Apache eta HTTPS
 
@@ -645,6 +644,5 @@ Kopiak `wp-content/updraft/`-en gordetzen dira (`-db.gz`, `-plugins.zip`, `-them
 | [`app.js`](kodea/app.js) | `/var/www/intranet/js/app.js` | 309 | Bezero aldeko logika (`$.ajax`) |
 | [`api.php`](kodea/api.php) | `/var/www/intranet/php/api.php` | 312 | API-a (MariaDB, MongoDB, LDAP) |
 
-> 🔒 Repositorioko `api.php`-n pasahitza `********` da; zerbitzarian benetakoa dago (`640 root:www-data`).
 
 [⬅ Hasierara itzuli](../)
