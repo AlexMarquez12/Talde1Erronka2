@@ -4,19 +4,96 @@
 
 ## 1. Sarrera eta helburuak
 
-Atal honetan BioHealth-en Windows Server zerbitzariak nola administratzen ditugun azaltzen da:
+Atal honetan BioHealth-en Windows Server zerbitzarien lana azaltzen da:
 
+- **IE1 · Direktorio-zerbitzua:** BioHealth eta OsasunLab domeinuen arteko konfiantza, eta OsasunLab-eko erabiltzaileek BioHealth-en DFSa erabiltzea.
 - **IE4 · Urruneko administrazioa:** zerbitzariak beste ekipo batetik kudeatu, zerbitzarian saioa hasi gabe.
 - **IE7 · AD scriptak:** Active Directory PowerShell bidez kudeatu (sortu, kontsultatu eta erroreak kontrolatu).
 
-| Ekipoa | IPa | Zer da |
-|---|---|---|
-| zerbitzariprintzipala | 192.168.10.100 | Domeinuko kontrolatzailea (`biohealth.local`) |
-| Bezeroa_Erronka | 192.168.10.50 | Windows 11 bezeroa, administratzailearen postua |
+| Ekipoa | Domeinua | IPa | Zer da |
+|---|---|---|---|
+| zerbitzariprintzipala | `biohealth.local` | 192.168.10.100 | BioHealth-en DCa (IsardVDI) |
+| BIOHEALTH2 | `biohealth.local` | 192.168.10.6 | Fitxategi-zerbitzaria (DFSko `Gidak`) |
+| Bezeroa_Erronka | `biohealth.local` | 192.168.10.50 | Windows 11 bezeroa, administratzailearen postua |
+| OSASUNLABSERVER | `osasunlab.local` | 192.168.50.100 | OsasunLab-en DCa (Proxmox) |
+| OSASUNLAB-BEZ1 | `osasunlab.local` | DHCP | OsasunLab-en Windows 11 bezeroa (Proxmox) |
 
 ## 2. Egindako lana
 
-### 2.1 IE4 · Urruneko administrazioa
+### 2.1 IE1 · Konfiantza eta DFS
+
+**Egoera:** BioHealth-ek OsasunLab laborategia erosi du. Enpresa bakoitzak bere domeinua mantentzen du: `biohealth.local` (IsardVDI) eta `osasunlab.local` (ikastetxeko Proxmox zerbitzarietan, ikus [06_SB](../06_SB/)). Bi egoitzak gunez guneko OpenVPN tunel batek lotzen ditu (ikus [04_SEG](../04_SEG/)).
+
+**Zergatik baso-konfiantza bidirekzionala?** Bi enpresetako langileek elkarren baliabideak erabili behar dituzte, kontuak bikoiztu gabe eta OsasunLab-en domeinua migratu gabe. Kanpo-konfiantza domeinu bakarrerako da, eta ADMT bidez migratzeak lan asko eskatzen du. Autentikazioa **baso osoan** jarri dugu; selektiboa seguruagoa da, baina baimenak zerbitzariz zerbitzari eman behar dira.
+
+**DFSa:** `\\biohealth.local\Mintegiak` izen-espazioa. Departamentu bakoitzak bere karpeta du, eta `Partekatua` denentzat da. `Gidak` karpeta beste zerbitzari batean dago (BIOHEALTH2), horregatik da biltegiratze banatua. Baimenak AGDLP ereduarekin: talde globala (departamentua) → domeinu lokaleko taldea (`DL_<karpeta>_RW`) → NTFS baimena. ABE aktibatuta dago: erabiltzaile bakoitzak baimena duen karpetak bakarrik ikusten ditu.
+
+#### Aurrebaldintzak: tunela, DNSa eta ordua
+
+1. **Tunelak AD-ren atakak pasatzen uzten ditu**, bi noranzkoetan: 53 (DNS), 88 (Kerberos), 389 (LDAP) eta 445 (SMB).
+
+```powershell
+53,88,389,445 | % { Test-NetConnection 192.168.50.100 -Port $_ } | Select RemotePort, TcpTestSucceeded
+```
+
+![Atakak BioHealth-etik](irudiak/ie1_01_portuak_biohealth.png)
+
+![Atakak OsasunLab-etik](irudiak/ie1_02_portuak_osasunlab.png)
+
+2. **DNSa:** DC bakoitzak jakin behar du non dagoen beste domeinua. Horretarako baldintzapeko birbidaltzaileak erabili ditugu:
+
+```powershell
+# OSASUNLABSERVER-en
+Add-DnsServerConditionalForwarderZone -Name "biohealth.local" -MasterServers 192.168.10.100 -ReplicationScope Forest
+# zerbitzariprintzipala-n (lehendik zegoen, IP berrira aldatuta)
+Set-DnsServerConditionalForwarderZone -Name "osasunlab.local" -MasterServers 192.168.50.100
+```
+
+3. **Ordua:** Kerberos-ek gehienez 5 minutuko aldea onartzen du. `w32tm /stripchart`-ek 7,5 segundoko aldea ematen du.
+
+![DNSa eta ordua OsasunLab-en](irudiak/ie1_03_dns_ordua_osasunlab.png)
+
+![DNSa BioHealth-en](irudiak/ie1_04_dns_biohealth.png)
+
+#### Konfiantza sortu
+
+zerbitzariprintzipala › «Dominios y confianzas de Active Directory» › `biohealth.local` › Propiedades › Confianzas:
+
+- Proba zaharreko konfiantza kendu dugu (OsasunLab zaharrarena zen, beste SID batekoa).
+- «Nueva confianza»: `osasunlab.local` · Confianza de bosque · Bidireccional · Ambos dominios · Autenticación en todo el bosque · irteerakoa eta sarrerakoa berretsi.
+- «Validar»: konfiantza baliozkotuta dago.
+
+![Konfiantzak](irudiak/ie1_05_konfiantzak.png)
+
+![Konfiantza baliozkotuta](irudiak/ie1_06_konfiantza_balidatuta.png)
+
+#### OsasunLab-eko taldeari baimena eman
+
+`Partekatua` karpetaren baimena `DL_Partekatua_RW` taldeak ematen du. Domeinu lokaleko taldeek beste basoko kideak onartzen dituzte, beraz OsasunLab-eko `GG_Laborategia` taldea sartu dugu (Agregar › Ubicaciones › `osasunlab.local`). AGDLP eredua bi basoen artean.
+
+![DL_Partekatua_RW kideak](irudiak/ie1_07_dl_partekatua.png)
+
+#### Probak
+
+1. **OsasunLab-eko erabiltzailea:** OSASUNLAB-BEZ1 `osasunlab.local` domeinuan sartu dugu eta `laborategia1`-ekin hasi dugu saioa. Bere DCak (OSASUNLABSERVER) baliozkotu du.
+
+![laborategia1 saioa](irudiak/ie1_08_laborategia1_saioa.png)
+
+2. **Fitxategia BioHealth-en DFSan:** `\\biohealth.local\Mintegiak\Partekatua` karpetan `PRUEBA_LAB` fitxategia sortu du. Jabea `laborategia1@osasunlab.local` da, eta baimenak `Partekatua`-tik heredatzen dira (`DL_Partekatua_RW`: Modificar).
+
+![Fitxategia Partekatua-n](irudiak/ie1_09_partekatua_fitxategia.png)
+
+![Fitxategiaren jabea](irudiak/ie1_10_jabea.png)
+
+3. **ABE:** `laborategia1`-ek ez ditu departamentuen karpetak ikusten, `Partekatua` bakarrik. `Gidak` agertzen da, DFS karpeta bat delako (beste zerbitzari batera doa) eta ABE-k ez dituelako helburuko zerbitzariaren baimenak begiratzen. Hala ere, ezin da sartu, `DL_Gidak_RW` taldean ez dagoelako.
+
+![ABE laborategia1](irudiak/ie1_11_abe_laborategia1.png)
+
+4. **Alderantziz:** BioHealth-eko `Erizaina1`-ek OsasunLab-eko PCan saioa hasi du, eta BioHealth-en DCak baliozkotu du (`ZERBITZARIPRINT` NetBIOS izena da, 15 karaktere gehienez). Konfiantzak bi noranzkoetan funtzionatzen du.
+
+![Erizaina1 OsasunLab-en](irudiak/ie1_12_erizaina1_osasunlab.png)
+
+### 2.2 IE4 · Urruneko administrazioa
 
 **Zergatik urrunetik?** Zerbitzariak ez dira mahaigain gisa erabiltzen. Administratzaileak bere postutik egiten du lana: DCan ez da saioa hasten eta ez da nabigatzen, eta horrela seguruagoa da. Gainera, postu bakar batetik zerbitzari guztiak kudeatzen dira.
 
@@ -90,7 +167,23 @@ ssh -l administrador@biohealth.local 192.168.10.100
 
 ![SSH saioa](irudiak/ie4_04_openssh_saioa.png)
 
-### 2.2 IE7 · Active Directory scriptak
+#### Windows → Linux proba
+
+OsasunLab-eko bezerotik (Windows 11) klusterreko QDevice-ra (Ubuntu 20.04, 192.168.71.26) SSH bidez konektatu gara:
+
+```
+ssh administrador@192.168.71.26
+hostname
+uname -a
+```
+
+![Windows-etik Linux-era](irudiak/ie4_05_windows_linux.png)
+
+`root`-ek ezin du pasahitzarekin sartu (`PermitRootLogin prohibit-password`): erabiltzaile arrunta erabili behar da, eta horrela seguruagoa da.
+
+![root ukatuta](irudiak/ie4_06_root_ukatuta.png)
+
+### 2.3 IE7 · Active Directory scriptak
 
 **Logika:** BioHealth-ek bekadunak hartzen ditu urtero. Erabiltzaileak eskuz sortzea motela da eta akatsak egiteko erraza (OU okerra, taldea ahaztuta). Script batekin beti berdin egiten da, segundotan, eta hurrengo urtean berriro erabil daiteke.
 
@@ -171,9 +264,16 @@ Scripta bigarren aldiz exekutatzean, OUa eta taldea badaudenez, errore gorriak a
 
 | Proba | Emaitza |
 |---|---|
+| AD-ren atakak tunelean (53, 88, 389, 445), bi noranzkoetan | Denak `True` |
+| DNSa domeinuen artean eta ordua | Ondo, 7,5 s-ko aldea |
+| Baso-konfiantza bidirekzionala | Baliozkotuta |
+| `laborategia1` (OsasunLab) BioHealth-en DFSan fitxategia sortu | Ondo, jabea `laborategia1@osasunlab.local` |
+| `Erizaina1` (BioHealth) OsasunLab-eko PCan saioa hasi | Ondo |
+| ABE | Departamentuen karpetak ezkutatuta |
 | PS Remoting bezerotik DCra eta DNS zerbitzua berrabiarazi | Ondo, `Running` |
 | RSAT (`dsa.msc`) bezeroan | Domeinua eta `Bekadunak` OUa ikusten dira |
 | SSH bezerotik DCra (`hostname`, `Get-Service`) | `zerbitzariprintzipala`, zerbitzuak `Running` |
+| SSH Windows-etik Linux-era | `servidor` (Ubuntu) |
 | `AD-Sortu.ps1` | OUa, taldea eta 2 erabiltzaile sortuta |
 | `AD-Kontsultak.ps1` | 5 kontsultak ondo |
 | Arazketa (F9, `$_`, F10) eta `try/catch` | Ondo |
@@ -187,9 +287,18 @@ Scripta bigarren aldiz exekutatzean, OUa eta taldea badaudenez, errore gorriak a
 | OpenSSH ez zen instalatzen (0x800f0950) | Windows Server 2019 eguneratu gabe dago eta Windows Update-tik ezin da gaitasun hori deskargatu | Microsoft-en MSI ofiziala |
 | Bezeroak ez zuen sarerik | IP finkoa beste sare batekoa zen (192.168.71.x) | 192.168.10.50, atebidea 192.168.10.254 eta DNS 192.168.10.100 |
 | `Enter-PSSession`: «No puede encontrarse el equipo» | Ekipoaren izena gaizki idatzita | Izen osoa ondo idatzi (`zerbitzariprintzipala.biohealth.local`) |
+| DCak ez zuen konexiorik onartzen | pfSense itzalita zegoen eta, atebiderik gabe, Windows-ek sarea «Red no identificada / Pública» gisa hartu zuen | `Restart-Service NlaSvc -Force` → `DomainAuthenticated` |
+| BIOHEALTH2-k ez zuen domeinua aurkitzen | DNSa DCaren IP zaharra zen (192.168.10.1) | DNSa 192.168.10.100 |
+| `osasunlab.local` ez zen ebazten | Birbidaltzailea OsasunLab zaharraren IPra zegoen | `Set-DnsServerConditionalForwarderZone` IP berriarekin |
+| Konfiantza zaharra zerrendan | Proba zaharreko OsasunLab beste SID batekoa zen | Kendu («solo del dominio local») eta berria sortu |
+| OSASUNLAB-BEZ1 ez zegoen domeinuan | Lantaldean (WORKGROUP) zegoen | `osasunlab.local` domeinuan sartu |
+
+![DCa domeinuko profilean](irudiak/ie1_13_nla_domeinua.png)
 
 ### Hobekuntzak
 
+- `Gidak` karpeta OsasunLab-eko erabiltzaileei ere ezkutatzeko, DFS karpetan ikusteko baimen esplizituak jarri (`dfsutil property sd grant ... protect`) BioHealth-eko talde global batekin.
+- Linux → Windows proba: BioHealth-en LANean Linux bezero bat jarri eta DCra SSH bidez konektatu.
 - Zerbitzaria eguneratu, eta OpenSSH Windows-en bertsio ofizialarekin instalatu.
 - SSH sarbidea talde batera mugatu (`AllowGroups`) eta pasahitzaren ordez gakoak erabili.
 - Scriptek CSV fitxategi bat irakurri, erabiltzaile asko batera sortzeko.
