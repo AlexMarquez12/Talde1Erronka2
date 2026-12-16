@@ -33,7 +33,7 @@
 
 ## 0. Enpresako DNS eta DHCP
 
-DMZko BIND 9 zerbitzariaz gain (web publikoarentzat), enpresaren barne-izenak eta IP banaketa **Windows Serverreko zerbitzari nagusiak** kudeatzen ditu (`zerbitzariprintzipala` · 192.168.10.100), Active Directoryrekin batera.
+Enpresaren barne-izenak eta IP banaketa **Windows Serverreko zerbitzari nagusiak** kudeatzen ditu (`zerbitzariprintzipala` · 192.168.10.100), Active Directoryrekin batera.
 
 **DNS · `biohealth.local` zona.** Zona zuzena eta bi alderantzizko zona (`10.168.192` eta `20.168.192`). Zerbitzari eta ekipo bakoitzak bere A erregistroa du (db01 → .10.3, www → .10.4, pfsense → .10.254…), eta `glpi` eta `intranet` `www`-ren aliasak (CNAME) dira.
 
