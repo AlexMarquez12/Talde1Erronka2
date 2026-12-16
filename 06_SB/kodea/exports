@@ -1,0 +1,2 @@
+# PROXMOX2-ko /etc/exports — backup-px2 NFS biltegia bi nodoentzat
+/zfs-ha/backup 192.168.71.29(rw,sync,no_subtree_check,no_root_squash) 192.168.71.28(rw,sync,no_subtree_check,no_root_squash)
