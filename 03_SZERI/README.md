@@ -17,6 +17,7 @@
 
 ## Aurkibidea
 
+0. [Enpresako DNS eta DHCP](#0-enpresako-dns-eta-dhcp)
 1. [Topologia](#1-topologia)
 2. [Ziurtagiriak (HTTPS)](#2-ziurtagiriak-https)
 3. [Web publikoa (DMZ)](#3-web-publikoa-dmz)
@@ -27,6 +28,24 @@
 8. [Arazoen ebazpena](#8-arazoen-ebazpena)
 9. [Hobekuntzak](#9-hobekuntzak)
 10. [Kodea](#10-kodea)
+
+---
+
+## 0. Enpresako DNS eta DHCP
+
+DMZko BIND 9 zerbitzariaz gain (web publikoarentzat), enpresaren barne-izenak eta IP banaketa **Windows Serverreko zerbitzari nagusiak** kudeatzen ditu (`zerbitzariprintzipala` · 192.168.10.100), Active Directoryrekin batera.
+
+**DNS · `biohealth.local` zona.** Zona zuzena eta bi alderantzizko zona (`10.168.192` eta `20.168.192`). Zerbitzari eta ekipo bakoitzak bere A erregistroa du (db01 → .10.3, www → .10.4, pfsense → .10.254…), eta `glpi` eta `intranet` `www`-ren aliasak (CNAME) dira.
+
+![DNS: biohealth.local zona](irudiak/e01_dns_biohealth_local.png)
+
+**DHCP · esparruak.** Sare bakoitzak bere esparrua du, hirurak aktibo: 192.168.10.0 (Red BioHealth), 192.168.20.0 (DMZ) eta 192.168.30.0 (LAN).
+
+![DHCP esparruak](irudiak/e02_dhcp_esparruak.png)
+
+**Bigarren egoitza.** `osasunlabserv` zerbitzariak bere DHCPa du 192.168.50.0/24 sarerako, 192.168.50.110 – 192.168.50.199 tartearekin. Egoitza hau VPN tunelaren bidez dago lotuta.
+
+![DHCP bigarren egoitzan](irudiak/e03_dhcp_osasunlab.png)
 
 ---
 
