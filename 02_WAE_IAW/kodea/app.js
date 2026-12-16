@@ -1,15 +1,15 @@
 /*
- * BioHealth Intraneta - bezero aldeko logika (Javascript + jQuery $.ajax)
+ * BioHealth Intraneta - bezero aldeko logika (Javascript hutsa + fetch)
  *
  * Bi lan nagusi:
- *   1) PHP-ri (php/api.php) datuak eskatu edo bidali $.ajax bidez.
+ *   1) PHP-ri (php/api.php) datuak eskatu edo bidali fetch() bidez (AJAX).
  *   2) Web-orriari edukia gehitu, aldatu edo kendu (DOM-a).
+ *
+ * Ez da liburutegirik erabiltzen (ez jQuery, ez besterik): nabigatzailearen
+ * funtzio natiboak bakarrik (fetch, document.createElement, textContent...).
  *
  * Datuak POST bidez bidaltzean, JSON bezala enpaketatu eta 'param' izenarekin bidaltzen dira.
  */
-
-// jQuery-ren "$" atajoa ziurtatu (WordPress-eko jQuery kopiak noConflict() egiten du)
-var $ = window.jQuery;
 
 var API = "./php/api.php";
 
@@ -38,6 +38,40 @@ document.addEventListener("DOMContentLoaded", function () {
 });
 
 // ---------------------------------------------------------------------------
+// AJAX: fetch() bidezko eskaera bakarra API osorako
+// ---------------------------------------------------------------------------
+// ekintza  : api.php-ko ekintza (login, iruzkinak...)
+// paramData: bidali beharreko datuak (objektua) -> POST, 'param' eremuan JSON gisa
+// post     : true bada POST egiten da, daturik gabe ere (adib. logout)
+function api(ekintza, paramData, post) {
+    var aukerak = {
+        method: 'GET',
+        credentials: 'same-origin',                 // saioaren cookiea bidali
+        headers: { 'Accept': 'application/json' }
+    };
+    if (paramData || post) {
+        aukerak.method = 'POST';
+        // $.ajax-ek bezala: formulario-datu gisa (application/x-www-form-urlencoded)
+        aukerak.body = new URLSearchParams(paramData ? { param: JSON.stringify(paramData) } : {});
+    }
+
+    return fetch(API + "?ekintza=" + ekintza, aukerak).then(function (erantzuna) {
+        return erantzuna.json()
+            .catch(function () { return null; })    // JSON ez bada
+            .then(function (json) {
+                if (!erantzuna.ok) {                // 401, 405, 500...
+                    var errorea = new Error(json && json.msg ? json.msg : 'HTTP ' + erantzuna.status);
+                    errorea.status = erantzuna.status;
+                    errorea.statusText = erantzuna.statusText;
+                    errorea.json = json;
+                    throw errorea;
+                }
+                return json;
+            });
+    });
+}
+
+// ---------------------------------------------------------------------------
 // Laguntzaileak
 // ---------------------------------------------------------------------------
 var erabiltzailea = null;   // saioa hasita duen erabiltzailea (null = saiorik ez)
@@ -53,14 +87,15 @@ function mezua(testua, errorea) {
 }
 
 // AJAX errore orokorra: PHP-k bidalitako msg erakutsi, edo HTTP kodea
-function ajaxErrorea(xhr) {
-    if (xhr.status === 401 && erabiltzailea) {
+function ajaxErrorea(errorea) {
+    if (errorea.status === 401 && erabiltzailea) {
         // Saioa iraungi da: login orrira itzuli
         erabiltzailea = null;
         ikuspegiaErakutsi();
     }
-    var msg = (xhr.responseJSON && xhr.responseJSON.msg) ? xhr.responseJSON.msg
-        : "AJAX errorea: " + xhr.status + " " + xhr.statusText;
+    var msg = (errorea.json && errorea.json.msg) ? errorea.json.msg
+        : (errorea.status ? "AJAX errorea: " + errorea.status + " " + errorea.statusText
+                          : "AJAX errorea: " + errorea.message);
     mezua(msg, true);
 }
 
@@ -68,6 +103,34 @@ function ajaxErrorea(xhr) {
 function ondo(response) {
     return response && typeof response.msg === 'string' &&
         (response.msg === 'success' || response.msg.indexOf('Success') === 0);
+}
+
+// Elementu bat sortu testuarekin (textContent: HTML-a ez da interpretatzen -> XSS-aren aurka)
+function sortu(etiketa, testua, klasea) {
+    var el = document.createElement(etiketa);
+    if (testua !== undefined && testua !== null) { el.textContent = testua; }
+    if (klasea) { el.className = klasea; }
+    return el;
+}
+
+// Taula huts bat sortu goiburuekin; tbody itzultzen du
+function taulaSortu(goiburuak) {
+    var taula = sortu('table', null, 'bh-table');
+    var thead = document.createElement('thead');
+    var tr = document.createElement('tr');
+    goiburuak.forEach(function (g) { tr.appendChild(sortu('th', g)); });
+    thead.appendChild(tr);
+    taula.appendChild(thead);
+    taula.appendChild(document.createElement('tbody'));
+    return taula;
+}
+
+// Testu bera hainbat elementutan jarri
+function testuaJarri(idak, testua) {
+    idak.forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) { el.textContent = testua; }
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -90,8 +153,8 @@ function ikuspegiaErakutsi() {
     document.getElementById('idMenu').hidden = !erabiltzailea;
 
     // Menuan uneko orria nabarmendu
-    $('#idMenu a[data-ikuspegia]').each(function () {
-        $(this).toggleClass('aktiboa', $(this).data('ikuspegia').toLowerCase() === aukera.toLowerCase());
+    document.querySelectorAll('#idMenu a[data-ikuspegia]').forEach(function (a) {
+        a.classList.toggle('aktiboa', a.dataset.ikuspegia.toLowerCase() === aukera.toLowerCase());
     });
 
     // Ikuspegi bakoitzak behar dituen datuak kargatu
@@ -107,16 +170,13 @@ function ikuspegiaErakutsi() {
 
 // Orria kargatzean: saioa irekita al dago?
 function getSaioa() {
-    $.ajax({
-        url: API + "?ekintza=saioa",
-        dataType: 'json',
-        success: function (response) {
+    api('saioa')
+        .then(function (response) {
             erabiltzailea = (response.data && response.data.erabiltzailea) ? response.data.erabiltzailea : null;
-            $('#idErabiltzailea').text(erabiltzailea || '');
+            testuaJarri(['idErabiltzailea'], erabiltzailea || '');
             ikuspegiaErakutsi();
-        },
-        error: ajaxErrorea
-    });
+        })
+        .catch(ajaxErrorea);
 }
 
 // Login formularioa bidali
@@ -131,42 +191,34 @@ function login(event) {
     // JSON bezala enpaketatu
     var paramData = { 'erabiltzailea': erab, 'pasahitza': pasa };
 
-    $('#btnLogin').prop('disabled', true);
-    $.ajax({
-        url: API + "?ekintza=login",
-        type: 'POST',
-        dataType: 'json',
-        data: { param: JSON.stringify(paramData) },
-        success: function (response) {
+    var botoia = document.getElementById('btnLogin');
+    botoia.disabled = true;
+    api('login', paramData)
+        .then(function (response) {
             erabiltzailea = response.data.erabiltzailea;
-            $('#idErabiltzailea').text(erabiltzailea);
+            testuaJarri(['idErabiltzailea'], erabiltzailea);
             document.getElementById('inPasahitza').value = '';
             mezua('Ongi etorri, ' + erabiltzailea + '! (' + response.data.metodoa + ')', false);
             // Logeatzean hasiera orrira (hash-a aldatzean hashchange-k erakusten du)
             if (location.hash === '#hasiera') { ikuspegiaErakutsi(); } else { location.hash = '#hasiera'; }
-        },
-        error: function (xhr) {
+        })
+        .catch(function (errorea) {
             document.getElementById('inPasahitza').value = '';
-            ajaxErrorea(xhr);
-        },
-        complete: function () { $('#btnLogin').prop('disabled', false); }
-    });
+            ajaxErrorea(errorea);
+        })
+        .finally(function () { botoia.disabled = false; });
 }
 
 // Saioa itxi
 function logout() {
-    $.ajax({
-        url: API + "?ekintza=logout",
-        type: 'POST',
-        dataType: 'json',
-        success: function (response) {
+    api('logout', null, true)
+        .then(function (response) {
             erabiltzailea = null;
             mezua(response.msg, false);
             if (location.hash) { history.replaceState(null, '', location.pathname); }
             ikuspegiaErakutsi();
-        },
-        error: ajaxErrorea
-    });
+        })
+        .catch(ajaxErrorea);
 }
 
 // ---------------------------------------------------------------------------
@@ -175,39 +227,40 @@ function logout() {
 
 // Iruzkin guztiak eskatu eta taulan txertatu
 function getIruzkinak() {
-    $.ajax({
-        url: API + "?ekintza=iruzkinak",
-        dataType: 'json',
-        success: function (response) {
+    api('iruzkinak')
+        .then(function (response) {
             var d = response.data;
-            $('#idKopurua, #idKopuruaHasiera').text(d.nireKopurua);
+            testuaJarri(['idKopurua', 'idKopuruaHasiera'], d.nireKopurua);
 
+            var edukiontzia = document.getElementById('idContainerIruzkinak');
             if (d.iruzkinak.length === 0) {
-                $('#idContainerIruzkinak').html('<p>Oraindik ez dago iruzkinik.</p>');
+                edukiontzia.replaceChildren(sortu('p', 'Oraindik ez dago iruzkinik.'));
                 return;
             }
 
-            // Taula sortu. .text() erabiltzen da: HTML-a ez da interpretatzen (XSS-aren aurka)
-            var taula = $('<table class="bh-table"><thead><tr>' +
-                '<th>ID</th><th>Erabiltzailea</th><th>Mezua</th><th>Data</th><th>Kudeaketa</th>' +
-                '</tr></thead><tbody></tbody></table>');
+            // Taula sortu. textContent erabiltzen da: HTML-a ez da interpretatzen (XSS-aren aurka)
+            var taula = taulaSortu(['ID', 'Erabiltzailea', 'Mezua', 'Data', 'Kudeaketa']);
+            var tbody = taula.querySelector('tbody');
 
             d.iruzkinak.forEach(function (i) {
-                var btn = $('<button type="button" class="bh-btn bh-btn-danger bh-btn-txikia">Ezabatu</button>');
-                btn.on('click', function () { iruzkinaEzabatu(i.id); });
-                $('<tr>')
-                    .append($('<td>').text(i.id))
-                    .append($('<td>').text(i.erabiltzailea))
-                    .append($('<td class="bh-mezua-gelaxka">').text(i.mezua))
-                    .append($('<td>').text(i.data))
-                    .append($('<td>').append(btn))
-                    .appendTo(taula.find('tbody'));
+                var btn = sortu('button', 'Ezabatu', 'bh-btn bh-btn-danger bh-btn-txikia');
+                btn.type = 'button';
+                btn.addEventListener('click', function () { iruzkinaEzabatu(i.id); });
+
+                var tr = document.createElement('tr');
+                tr.appendChild(sortu('td', i.id));
+                tr.appendChild(sortu('td', i.erabiltzailea));
+                tr.appendChild(sortu('td', i.mezua, 'bh-mezua-gelaxka'));
+                tr.appendChild(sortu('td', i.data));
+                var tdBtn = document.createElement('td');
+                tdBtn.appendChild(btn);
+                tr.appendChild(tdBtn);
+                tbody.appendChild(tr);
             });
 
-            $('#idContainerIruzkinak').empty().append(taula);
-        },
-        error: ajaxErrorea
-    });
+            edukiontzia.replaceChildren(taula);
+        })
+        .catch(ajaxErrorea);
 }
 
 // Iruzkin berria bidali
@@ -217,18 +270,13 @@ function iruzkinaGehitu() {
 
     var paramData = { 'mezua': testua };
 
-    $.ajax({
-        url: API + "?ekintza=iruzkinaGehitu",
-        type: 'POST',
-        dataType: 'json',
-        data: { param: JSON.stringify(paramData) },
-        success: function (response) {
+    api('iruzkinaGehitu', paramData)
+        .then(function (response) {
             mezua(response.msg, !ondo(response));
             if (ondo(response)) { document.getElementById('inMezua').value = ''; }
             getIruzkinak();                                   // zerrenda berriz kargatu
-        },
-        error: ajaxErrorea
-    });
+        })
+        .catch(ajaxErrorea);
 }
 
 // Iruzkina ezabatu (taulako botoitik edo ID-a idatzita)
@@ -239,18 +287,13 @@ function iruzkinaEzabatu(id) {
 
     var paramData = { 'id': id };
 
-    $.ajax({
-        url: API + "?ekintza=iruzkinaEzabatu",
-        type: 'POST',
-        dataType: 'json',
-        data: { param: JSON.stringify(paramData) },
-        success: function (response) {
+    api('iruzkinaEzabatu', paramData)
+        .then(function (response) {
             mezua(response.msg, !ondo(response));
             document.getElementById('inIdEzabatu').value = '';
             getIruzkinak();                                   // zerrenda berriz kargatu
-        },
-        error: ajaxErrorea
-    });
+        })
+        .catch(ajaxErrorea);
 }
 
 // ---------------------------------------------------------------------------
@@ -261,43 +304,43 @@ function zenb(x, hamartarrak) {
 }
 
 function getSentsoreak() {
-    $.ajax({
-        url: API + "?ekintza=sentsoreak",
-        dataType: 'json',
-        success: function (response) {
+    api('sentsoreak')
+        .then(function (response) {
             var b = response.data.batezbestekoa;
             var laburpena = '🌡️ ' + zenb(b.tenperatura, 2) + ' °C  |  💧 ' + zenb(b.hezetasuna, 2) +
                 ' %  |  🔊 ' + zenb(b.zarata, 1) + ' dB  |  🌊 ' + zenb(b.ura, 0) + ' %';
 
-            $('#idBatezbestekoa').empty()
-                .append($('<strong>').text('Eguneko batez bestekoa (' + b.eguna + '): '))
-                .append(document.createTextNode(laburpena));
-            $('#idLaburpenaHasiera').text(laburpena);
+            document.getElementById('idBatezbestekoa').replaceChildren(
+                sortu('strong', 'Eguneko batez bestekoa (' + b.eguna + '): '),
+                document.createTextNode(laburpena)
+            );
+            testuaJarri(['idLaburpenaHasiera'], laburpena);
 
-            var taula = $('<table class="bh-table"><thead><tr>' +
-                '<th>Data</th><th>Tenperatura (°C)</th><th>Hezetasuna (%)</th>' +
-                '<th>Zarata (dB)</th><th>Ur-maila</th><th>Egoera</th>' +
-                '</tr></thead><tbody></tbody></table>');
+            var taula = taulaSortu(['Data', 'Tenperatura (°C)', 'Hezetasuna (%)',
+                'Zarata (dB)', 'Ur-maila', 'Egoera']);
+            var tbody = taula.querySelector('tbody');
 
             response.data.irakurketak.forEach(function (r) {
-                $('<tr>')
-                    .toggleClass('bh-alerta', r.alerta)
-                    .append($('<td>').text(r.data))
-                    .append($('<td>').text(zenb(r.tenperatura, 2) + ' °C'))
-                    .append($('<td>').text(zenb(r.hezetasuna, 2) + ' %'))
-                    .append($('<td>').text(zenb(r.zarata, 1) + ' dB'))
-                    .append($('<td>').text(zenb(r.ura, 0) + ' % (raw: ' + r.uraRaw + ')'))
-                    .append($('<td>').append($('<strong>').text(r.alerta ? 'Alerta' : 'Normala')))
-                    .appendTo(taula.find('tbody'));
+                var tr = document.createElement('tr');
+                tr.classList.toggle('bh-alerta', !!r.alerta);
+                tr.appendChild(sortu('td', r.data));
+                tr.appendChild(sortu('td', zenb(r.tenperatura, 2) + ' °C'));
+                tr.appendChild(sortu('td', zenb(r.hezetasuna, 2) + ' %'));
+                tr.appendChild(sortu('td', zenb(r.zarata, 1) + ' dB'));
+                tr.appendChild(sortu('td', zenb(r.ura, 0) + ' % (raw: ' + r.uraRaw + ')'));
+                var tdEgoera = document.createElement('td');
+                tdEgoera.appendChild(sortu('strong', r.alerta ? 'Alerta' : 'Normala'));
+                tr.appendChild(tdEgoera);
+                tbody.appendChild(tr);
             });
 
-            $('#idContainerSentsoreak').empty().append(taula);
-        },
-        error: function (xhr) {
-            $('#idContainerSentsoreak').html('<p>Ezin izan dira sentsoreen datuak kargatu.</p>');
-            ajaxErrorea(xhr);
-        }
-    });
+            document.getElementById('idContainerSentsoreak').replaceChildren(taula);
+        })
+        .catch(function (errorea) {
+            document.getElementById('idContainerSentsoreak')
+                .replaceChildren(sortu('p', 'Ezin izan dira sentsoreen datuak kargatu.'));
+            ajaxErrorea(errorea);
+        });
 }
 
 // ---------------------------------------------------------------------------
