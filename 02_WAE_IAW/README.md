@@ -7,7 +7,7 @@
 | Sistema eragilea | Ubuntu Server 20.04.3 LTS |
 | Web zerbitzaria | Apache/2.4.41 (Ubuntu) + mod_ssl + mod_rewrite |
 | Zerbitzari aldeko lengoaia | PHP 7.4.3 (PDO MySQL, MongoDB, LDAP hedapenak) |
-| Bezero aldeko lengoaia | HTML5 + CSS3 + Javascript (jQuery 3.7.1, lokala) |
+| Bezero aldeko lengoaia | HTML5 + CSS3 + Javascript hutsa (`fetch`, liburutegirik gabe) |
 | Datu-baseak | MariaDB 10.3 (`biohealth_db`) + MongoDB 7.0 (`biohealth_nosql`) · db01 |
 | Autentifikazioa | Active Directory (DC01, LDAP) + MariaDB (bcrypt) |
 | Laguntza-zerbitzua | GLPI 10.0.12 |
@@ -47,7 +47,7 @@ BioHealth-eko langileen **intraneta** web-aplikazio propio bat da, `intranet` ze
 - **Bezero aldea** (nabigatzailean exekutatzen da): `index.html`, `estilo.css` eta `app.js`.
 - **Zerbitzari aldea** (Apache-k exekutatzen du): `api.php`, datu-baseekin hitz egiten duen API-a.
 
-Javascript-ek PHP-ri datuak **eskatzen** eta **bidaltzen** dizkio jQuery-ren `$.ajax` funtzioarekin; PHP-k datu-basera konektatu, kontsulta exekutatu eta emaitza **JSON** formatuan itzultzen du. Horrela zerbitzari aldea (API-a) bezero ezberdinek erabil dezakete (web-orria, mugikorreko aplikazio bat…).
+Javascript-ek PHP-ri datuak **eskatzen** eta **bidaltzen** dizkio nabigatzailearen `fetch()` funtzio natiboarekin (AJAX, liburutegirik gabe); PHP-k datu-basera konektatu, kontsulta exekutatu eta emaitza **JSON** formatuan itzultzen du. Horrela zerbitzari aldea (API-a) bezero ezberdinek erabil dezakete (web-orria, mugikorreko aplikazio bat…).
 
 | Eskakizuna | Nola betetzen da |
 |---|---|
@@ -59,7 +59,7 @@ Javascript-ek PHP-ri datuak **eskatzen** eta **bidaltzen** dizkio jQuery-ren `$.
 | Pasahitz enkriptatuak | bcrypt (`password_verify`) |
 | Beste login sistema bat | Active Directory (LDAP) |
 | Datu-baserako sarbidea | PDO → ikuspegiak, funtzioak eta prozedurak |
-| Kanpo-liburutegirik ez | jQuery lokala, letra-tipo lokalak, CDN-rik ez |
+| Kanpo-liburutegirik ez | Javascript hutsa (`fetch`), letra-tipo lokalak, CDN-rik ez |
 
 ## 2. Arkitektura eta fitxategien egitura
 
@@ -69,8 +69,7 @@ Javascript-ek PHP-ri datuak **eskatzen** eta **bidaltzen** dizkio jQuery-ren `$.
 ├── css/
 │   └── estilo.css                 ← diseinu korporatiboa
 ├── js/
-│   ├── app.js                     ← bezero aldeko logika ($.ajax)
-│   └── jquery.min.js              ← jQuery 3.7.1 (zerbitzarian bertan)
+│   └── app.js                     ← bezero aldeko logika (fetch, liburutegirik gabe)
 └── php/
     └── api.php                    ← API-a (PHP fitxategi bakarra)
 
@@ -78,7 +77,7 @@ Javascript-ek PHP-ri datuak **eskatzen** eta **bidaltzen** dizkio jQuery-ren `$.
 ```
 
 ![Intranetaren fitxategiak zerbitzarian](irudiak/w01_egitura.png)
-*`/var/www/intranet` zerbitzarian: jabea `root:www-data`; `api.php` `640` (pasahitza duelako).*
+*`/var/www/intranet` zerbitzarian: jabea `root:www-data`; `api.php` `640` (pasahitza duelako). Argazkia `fetch`-era pasatu aurrekoa da: `js/jquery.min.js` ez da gehiago behar.*
 
 | Konexioa | Helburua | Protokoloa |
 |---|---|---|
@@ -94,7 +93,7 @@ Javascript-ek PHP-ri datuak **eskatzen** eta **bidaltzen** dizkio jQuery-ren `$.
  ─────────────                      ─────────────────────                ───────────────────          ──────────────
  index.html ──┐
  estilo.css   │   HTTPS
- app.js ──────┼── $.ajax ───────►  php/api.php ──── PDO ──────────────►  MariaDB · biohealth_db
+ app.js ──────┼── fetch ────────►  php/api.php ──── PDO ──────────────►  MariaDB · biohealth_db
               │  GET  ?ekintza=…        │                                  ├─ v_iruzkinak (ikuspegia)
               │  POST param=JSON        │                                  ├─ fn_iruzkin_kopurua (funtzioa)
               │                         │                                  ├─ sp_login / sp_gehitu_iruzkina /
@@ -256,40 +255,74 @@ document.addEventListener("DOMContentLoaded", function () {
 });
 ```
 
-### 5.2 PHP-ri datuak eskatu (GET) eta kontenedorean txertatu
+### 5.2 AJAX `fetch()` bidez: `api()` funtzioa
+
+Eskaera guztiak funtzio bakar batetik pasatzen dira. `fetch()` nabigatzailearen funtzio natiboa da: ez du jQuery-rik edo beste liburutegirik behar.
 
 ```javascript
-function getIruzkinak() {
-    $.ajax({
-        url: API + "?ekintza=iruzkinak",
-        dataType: 'json',
-        success: function (response) {
-            var d = response.data;
-            $('#idKopurua, #idKopuruaHasiera').text(d.nireKopurua);
-            var taula = $('<table class="bh-table"><thead><tr>' +
-                '<th>ID</th><th>Erabiltzailea</th><th>Mezua</th><th>Data</th><th>Kudeaketa</th>' +
-                '</tr></thead><tbody></tbody></table>');
-            d.iruzkinak.forEach(function (i) {
-                var btn = $('<button type="button" class="bh-btn bh-btn-danger bh-btn-txikia">Ezabatu</button>');
-                btn.on('click', function () { iruzkinaEzabatu(i.id); });
-                $('<tr>')
-                    .append($('<td>').text(i.id))
-                    .append($('<td>').text(i.erabiltzailea))
-                    .append($('<td class="bh-mezua-gelaxka">').text(i.mezua))
-                    .append($('<td>').text(i.data))
-                    .append($('<td>').append(btn))
-                    .appendTo(taula.find('tbody'));
-            });
-            $('#idContainerIruzkinak').empty().append(taula);
-        },
-        error: ajaxErrorea
+function api(ekintza, paramData, post) {
+    var aukerak = {
+        method: 'GET',
+        credentials: 'same-origin',                 // saioaren cookiea bidali
+        headers: { 'Accept': 'application/json' }
+    };
+    if (paramData || post) {
+        aukerak.method = 'POST';
+        aukerak.body = new URLSearchParams(paramData ? { param: JSON.stringify(paramData) } : {});
+    }
+    return fetch(API + "?ekintza=" + ekintza, aukerak).then(function (erantzuna) {
+        return erantzuna.json().catch(function () { return null; }).then(function (json) {
+            if (!erantzuna.ok) {                    // 401, 405, 500... -> errorea
+                var errorea = new Error(json && json.msg ? json.msg : 'HTTP ' + erantzuna.status);
+                errorea.status = erantzuna.status;
+                errorea.json = json;
+                throw errorea;
+            }
+            return json;
+        });
     });
 }
 ```
 
-`.text()` erabiltzen da beti: datu-baseko testua **ez da HTML gisa interpretatzen** (XSS erasoen aurka).
+| | jQuery `$.ajax` (lehen) | `fetch()` (orain) |
+|---|---|---|
+| Liburutegia | jQuery behar du (`jquery.min.js`) | Ez, nabigatzailean dago |
+| Erantzuna | `success` / `error` callback-ak | Promesak: `.then()` / `.catch()` |
+| HTTP erroreak (401, 405…) | `error`-era zuzenean | `erantzuna.ok` begiratu behar da |
+| POST datuak | `data: {param: …}` | `body: new URLSearchParams({param: …})` |
 
-### 5.3 PHP-ri datuak bidali (POST + `param`)
+### 5.3 PHP-ri datuak eskatu (GET) eta kontenedorean txertatu
+
+```javascript
+function getIruzkinak() {
+    api('iruzkinak')
+        .then(function (response) {
+            var d = response.data;
+            testuaJarri(['idKopurua', 'idKopuruaHasiera'], d.nireKopurua);
+            var taula = taulaSortu(['ID', 'Erabiltzailea', 'Mezua', 'Data', 'Kudeaketa']);
+            var tbody = taula.querySelector('tbody');
+            d.iruzkinak.forEach(function (i) {
+                var btn = sortu('button', 'Ezabatu', 'bh-btn bh-btn-danger bh-btn-txikia');
+                btn.addEventListener('click', function () { iruzkinaEzabatu(i.id); });
+                var tr = document.createElement('tr');
+                tr.appendChild(sortu('td', i.id));
+                tr.appendChild(sortu('td', i.erabiltzailea));
+                tr.appendChild(sortu('td', i.mezua, 'bh-mezua-gelaxka'));
+                tr.appendChild(sortu('td', i.data));
+                var tdBtn = document.createElement('td');
+                tdBtn.appendChild(btn);
+                tr.appendChild(tdBtn);
+                tbody.appendChild(tr);
+            });
+            document.getElementById('idContainerIruzkinak').replaceChildren(taula);
+        })
+        .catch(ajaxErrorea);
+}
+```
+
+`sortu()` laguntzaileak `textContent` erabiltzen du beti: datu-baseko testua **ez da HTML gisa interpretatzen** (XSS erasoen aurka). Norbaitek `<script>` idazten badu, testu gisa ikusten da, ez da exekutatzen.
+
+### 5.4 PHP-ri datuak bidali (POST + `param`)
 
 ```javascript
 function iruzkinaGehitu() {
@@ -298,22 +331,17 @@ function iruzkinaGehitu() {
 
     var paramData = { 'mezua': testua };                             // JSON bezala enpaketatu
 
-    $.ajax({
-        url: API + "?ekintza=iruzkinaGehitu",
-        type: 'POST',
-        dataType: 'json',
-        data: { param: JSON.stringify(paramData) },                  // 'param' izenarekin bidali
-        success: function (response) {
+    api('iruzkinaGehitu', paramData)                                 // POST, 'param' izenarekin
+        .then(function (response) {
             mezua(response.msg, !ondo(response));                    // PHP-ren mezua erakutsi
             if (ondo(response)) { document.getElementById('inMezua').value = ''; }
             getIruzkinak();                                          // zerrenda berriz kargatu
-        },
-        error: ajaxErrorea
-    });
+        })
+        .catch(ajaxErrorea);
 }
 ```
 
-### 5.4 Ikuspegiak eta menua
+### 5.5 Ikuspegiak eta menua
 
 Orri bakarreko aplikazioa da: `index.html`-ek lau `<section>` ditu (*Login*, *Hasiera*, *Iruzkinak*, *Sentsoreak*) eta `ikuspegiaErakutsi()`-k URLaren `#` zatiaren arabera (`#hasiera`, `#iruzkinak`, `#sentsoreak`) bat erakusten du. Saiorik gabe **Login** bakarrik erakusten da eta menua ezkutatuta dago.
 
@@ -386,7 +414,7 @@ $_SESSION['bh_user'] = $erab;
 | API babestua | Saiorik gabe → `401` |
 | Mezu generikoa | *"erabiltzailea edo pasahitza okerra da"* (ez da esaten zein den okerra) |
 | SQL injekzioa | Prepared statement-ak + prozedurak |
-| XSS | Javascript-ek `.text()` erabiltzen du |
+| XSS | Javascript-ek `textContent` erabiltzen du (ez `innerHTML`) |
 
 ![Pasahitz okerra](irudiak/w16_pasahitz_okerra.png)
 *Pasahitz okerrarekin: mezu generikoa, gorriz.*
@@ -485,7 +513,7 @@ Intraneta **Internet gabe** ere badabil: nabigatzaileak `192.168.10.4`-ri bakarr
 
 | Arriskua | Konponbidea |
 |---|---|
-| jQuery CDN-tik kargatzea (`code.jquery.com`) | `js/jquery.min.js` **zerbitzarian bertan** (jQuery 3.7.1, instalatzean behin deskargatua) |
+| Javascript liburutegiak (jQuery CDN-tik…) | **Liburutegirik ez**: AJAXa nabigatzailearen `fetch()` funtzioarekin |
 | Google Fonts (`fonts.googleapis.com`) | Sistemako letra-tipoak (`Segoe UI`, Roboto, Helvetica, Arial) |
 | Ikono-liburutegiak (Font Awesome…) | Unicode ikurrak (✚ 💬 🌡️ 💧 🔊 🌊) |
 | CSS framework-ak (Bootstrap…) | `estilo.css` propioa |
@@ -550,7 +578,7 @@ cp index.html  $D/
 cp estilo.css  $D/css/
 cp app.js      $D/js/
 cp api.php     $D/php/
-curl -fsSL https://code.jquery.com/jquery-3.7.1.min.js -o $D/js/jquery.min.js   # behin bakarrik
+rm -f $D/js/jquery.min.js        # lehengo bertsiotik geratu bada: ez da behar
 
 # 2. api.php-n '********' ordez intra_user-en pasahitza jarri
 
@@ -639,9 +667,9 @@ Kopiak `wp-content/updraft/`-en gordetzen dira (`-db.gz`, `-plugins.zip`, `-them
 
 | Fitxategia | Zerbitzarian | Lerroak | Edukia |
 |---|---|---|---|
-| [`index.html`](kodea/index.html) | `/var/www/intranet/index.html` | 123 | Orriaren egitura: goiburua, menua, 4 ikuspegi, oina |
+| [`index.html`](kodea/index.html) | `/var/www/intranet/index.html` | 122 | Orriaren egitura: goiburua, menua, 4 ikuspegi, oina |
 | [`estilo.css`](kodea/estilo.css) | `/var/www/intranet/css/estilo.css` | 256 | Diseinu korporatiboa |
-| [`app.js`](kodea/app.js) | `/var/www/intranet/js/app.js` | 309 | Bezero aldeko logika (`$.ajax`) |
+| [`app.js`](kodea/app.js) | `/var/www/intranet/js/app.js` | 352 | Bezero aldeko logika (`fetch`, liburutegirik gabe) |
 | [`api.php`](kodea/api.php) | `/var/www/intranet/php/api.php` | 312 | API-a (MariaDB, MongoDB, LDAP) |
 
 
