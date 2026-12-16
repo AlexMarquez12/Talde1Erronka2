@@ -242,7 +242,7 @@ Web zerbitzu guztiek eta VPNek CA propio batek sinatutako ziurtagiriak erabiltze
 | --- | --- | --- | --- |
 | CA-Pfsense (CN=CA-pfsense) | Barnekoa, erroa (self-signed) | 2026/11/26tik 2036/11/23ra | 7 |
 
-<!-- Argazkia igotzeko falta da: ![CA-Pfsense System > Cert Manager > CAs atalean](img/ca-pfsense.png) -->
+![CA-Pfsense System > Cert Manager > CAs atalean](img/CA.png)
 
 **CA-Pfsense-k emandako ziurtagiriak**
 
@@ -258,7 +258,7 @@ Web zerbitzu guztiek eta VPNek CA propio batek sinatutako ziurtagiriak erabiltze
 
 Ziurtagiri guztiak 10 urtez dira baliozkoak, eman zirenetik (2026ko azaroa eta abendua artean).
 
-<!-- Argazkia igotzeko falta da: ![CA-Pfsense-k emandako ziurtagiriak](img/certificados.png) -->
+![CA-Pfsense-k emandako ziurtagiriak](img/certificau.png)
 
 ---
 
@@ -323,7 +323,7 @@ Egun berean, Nmap eskaneatze bat egin zen proba-ekipotik honeypotaren aurka. Sur
 
 pfSense-ren administrazio-webgunea HTTPS bidez zerbitzatzen da, `https://pfsense.local` helbidean. Nabigatzaileak giltzarrapoa erakusten du inolako abisurik gabe: ziurtagiria CA-Pfsense-k sinatzen du, ekipoan inportatuta dagoena, eta izena ziurtagiriaren CNarekin bat dator.
 
-<!-- Argazkia igotzeko falta da: ![pfSense-ren webgunerako HTTPS sarbidea, giltzarrapoarekin](img/https.png) -->
+![pfSense-ren webgunerako HTTPS sarbidea, giltzarrapoarekin](img/HTTPS.png)
 
 **Emaitza**: ✅ administrazio-saioa zifratuta dago eta ez du ziurtagiri-abisurik ematen.
 
@@ -357,6 +357,5 @@ pfSense-ren administrazio-webgunea HTTPS bidez zerbitzatzen da, `https://pfsense
 - LAN eta LAB sareen helbide-tartea, eta LAB eta OpenVPN interfazeetako arauak dokumentatu.
 - LANeko arauek oraindik ez dute trafikorik erregistratu (0/0 B); LANeko ekipo batetik probatu behar dira.
 - Intranetaren ziurtagiriak `intfranet.biohealth.local` CNa du. Intranetak `intranet.biohealth.local` helbidean erantzuten badu, nabigatzaileak izen-errorea emango du eta ziurtagiria berriro eman beharko da.
-- HTTPS ataleko argazkiak (`ca-pfsense.png`, `certificados.png`, `https.png`) `img/` karpetara igo eta README-n aktibatu.
 
 [⬅ Hasierara itzuli](../)
